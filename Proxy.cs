@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyInformationalVersion("0.3.1")]
+[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyInformationalVersion("0.3.2")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         bool first;
@@ -22,6 +22,7 @@ sealed partial class ProxyApp:Form{
             Application.EnableVisualStyles();Application.Run(new ProxyApp());
         }
     }
+    readonly bool showOnce=Environment.GetCommandLineArgs().Skip(1).Contains("--show");
     Preferences prefs=new Preferences();
     List<Map> nodes=new List<Map>();
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
@@ -41,7 +42,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.1";
+        Text="Rooney's Proxy · 0.3.2";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -51,7 +52,7 @@ sealed partial class ProxyApp:Form{
         menu.Items.Add("打开工作台",null,(s,e)=>Restore());
         menu.Items.Add("退出并断开",null,(s,e)=>Close());
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();tray.Visible=true;
-        if(prefs.silent){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
+        if(prefs.silent&&!showOnce){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Shown+=LoadUI;
         FormClosing+=(s,e)=>{timer.Stop();try{Engine.Stop(true);}catch{}tray.Dispose();};
         timer.Tick+=async(s,e)=>{
@@ -67,7 +68,7 @@ sealed partial class ProxyApp:Form{
     }
     void Restore(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
     async void LoadUI(object sender,EventArgs args){
-        if(prefs.silent)Hide();
+        if(prefs.silent&&!showOnce)Hide();
         try{
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Engine.Root,"Web"));
             environment=env;await web.EnsureCoreWebView2Async(env);

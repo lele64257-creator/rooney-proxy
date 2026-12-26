@@ -1,12 +1,12 @@
-# Rooney’s Proxy · Windows x64 0.3.1
+# Rooney’s Proxy · Windows x64 0.3.2
 
-[下载安装程序](https://github.com/lele64257-creator/rooney-proxy/releases/download/v0.3.1/RooneyProxy-Setup-0.3.1.exe)
+[下载安装程序](https://github.com/lele64257-creator/rooney-proxy/releases/download/v0.3.2/RooneyProxy-Setup-0.3.2.exe)
 
 登录后自动识别账号归属并读取订阅。购买和订单窗口使用真实结账页，付款前请核对金额。未进行 Windows 真机验收，请先在测试环境试用。
 
 ## 快速开始
 
-1. 需要 .NET Framework 4.8、[Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和能访问 GitHub 的网络。安装器未签名，可浏览或输入可写的本地安装目录。升级前退出托盘程序，默认沿用旧目录。更换位置会保留旧文件。
+1. 需要 .NET Framework 4.8、[Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 和能访问 GitHub 的网络。安装器未签名，可浏览或输入可写的本地安装目录。可分别选择创建桌面快捷方式和安装完成后启动。升级前退出托盘程序，默认沿用旧目录。更换位置会保留旧文件。
 2. 登录账号后选择线路。购买后关闭结账窗口可刷新订阅。登录会话由 WebView2 管理，过期后请重新登录。
 3. 选择智能分流或全局代理。首次连接从 [Mihomo 官方发布](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36) 下载 1.19.36 独立内核，分别校验 ZIP 和程序的 SHA-256。内核不随安装器分发。
 4. 普通模式提供 HTTP/SOCKS 本地代理 127.0.0.1:17890，需在要使用的应用中配置。TUN 模式会修改系统路由和 DNS，需退出后以管理员身份运行客户端。请避免与其他 VPN 同时使用。内核运行状态不代表出口连通或全部流量均被接管。退出前请先断开。
@@ -17,4 +17,4 @@
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-0.3.1.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-0.3.2.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。

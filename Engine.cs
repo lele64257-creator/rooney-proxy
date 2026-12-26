@@ -46,7 +46,7 @@ static class Engine {
         Uri uri;
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.IsLoopback)throw new InvalidDataException();
         var q=(HttpWebRequest)WebRequest.Create(uri);
-        q.UserAgent="RooneyProxy/0.3.1";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/0.3.2";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.Headers[HttpRequestHeader.Cookie]=cookie;
             if(logout){
@@ -80,7 +80,7 @@ static class Engine {
             if(!tag.StartsWith("v")||!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
         }catch{
             var req=(HttpWebRequest)WebRequest.Create(Releases+"/latest");
-            req.UserAgent="RooneyProxy/0.3.1";req.AllowAutoRedirect=false;req.Timeout=12000;
+            req.UserAgent="RooneyProxy/0.3.2";req.AllowAutoRedirect=false;req.Timeout=12000;
             try{
                 using(var response=(HttpWebResponse)req.GetResponse()){
                     var uri=new Uri(req.RequestUri,response.Headers["Location"]??"");
@@ -94,7 +94,7 @@ static class Engine {
                 }
             }catch{throw new IOException("GitHub 未返回有效版本号。");}
         }
-        return v>new Version("0.3.1")?tag:"";
+        return v>new Version("0.3.2")?tag:"";
     }
     static string Hash(byte[] bytes){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
