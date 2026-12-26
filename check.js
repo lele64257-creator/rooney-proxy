@@ -41,7 +41,13 @@ for(const page of [0,1,2,3]){
  vm.runInContext('go('+page+')',native)
  assert.doesNotMatch(elements.main.innerHTML,/模拟购买|demo@example|DMIT|primary|store|\.win|19\.90/i)
  if(page===1)assert.match(elements.main.innerHTML,/USA2/)
- if(page===2){assert.equal(sent[0],'shop');vm.runInContext('busy=false',native)}
+ if(page===2){
+  assert.equal(sent[0],'shop')
+  assert.equal(vm.runInContext('page',native),2)
+  vm.runInContext('go(3)',native);assert.equal(sent[0],'leavePortal')
+  vm.runInContext("busy=false;send('orders');go(3);busy=false",native)
+  assert.equal(sent[0],'leavePortal')
+ }
  if(page===3)assert.match(elements.main.innerHTML,/sample@example.invalid/)
 }
 console.log('PASS account, authenticated store, hidden routing')
@@ -55,7 +61,14 @@ console.log('PASS TUN placement, rule label and IPv6 setting')
 
 elements['#mixedPort']={value:'7890'}
 vm.runInContext('setPort()',native)
-assert.equal(JSON.parse(sent[1]).port,7890)
+assert.equal(sent[0],'setPort');assert.equal(sent[1],'7890')
+receive({data:{prefs:{node:0,mode:0,port:7890},account:{balances:[]},nodes:[],busy:false,on:false,message:'混合端口已保存'}})
+vm.runInContext('editPort();setPort(true)',native)
+assert.equal(sent[0],'probePort')
+assert.match(elements.dialog.innerHTML,/恢复默认 7897/)
+elements.dialog.close()
+receive({data:{prefs:{node:0,mode:0,port:7890},account:{balances:[]},nodes:[],busy:false,on:false,message:'订阅下载失败 · <test>'}})
+assert.match(elements.main.innerHTML,/role="alert".*&lt;test&gt;.*重新同步/)
 vm.runInContext("busy=false;go(0)",native)
 assert.match(elements.main.innerHTML,/127.0.0.1:7890/)
 console.log('PASS mixed port and shop navigation')

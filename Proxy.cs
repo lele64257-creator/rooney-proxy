@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.8.0")]
-[assembly: AssemblyInformationalVersion("0.3.8")]
+[assembly: AssemblyVersion("0.3.9.0")]
+[assembly: AssemblyInformationalVersion("0.3.9")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -43,7 +43,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.8";
+        Text="Rooney's Proxy · 0.3.9";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -80,10 +80,11 @@ sealed partial class ProxyApp:Form{
             core.NewWindowRequested+=(s,e)=>e.Handled=true;
             core.NavigationStarting+=(s,e)=>{if(ready||e.Uri!="about:blank"&&!e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
             core.WebMessageReceived+=async(s,e)=>{
-                if(!ready||busy||e.Source!="about:blank")return;
+                if(!ready||e.Source!="about:blank")return;
                 try{
                     var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
-                    await Task.Yield();
+                    if(msg[0]=="leavePortal"){leavePortal?.Invoke();return;}
+                    if(busy)return;
                     await Dispatch(msg[0],msg[1]);
                 }catch{Report("操作未完成。");}
             };
@@ -106,7 +107,17 @@ sealed partial class ProxyApp:Form{
         if(busy)return;
         busy=true;var status=last;
         try{
-            if(action=="save"&&!Engine.Active){
+            if((action=="probePort"||action=="setPort")&&!Engine.Active){
+                int port;
+                if(!Int32.TryParse(value,out port))throw new Engine.StartFailure("端口不可用。");
+                Engine.CheckPort(port);
+                status="端口 "+port+" 可用";
+                if(action=="setPort"){
+                    var next=json.Deserialize<Preferences>(Engine.Json(prefs));
+                    next.port=port;next.Validate();
+                    Engine.Save("settings",Engine.Json(next));prefs=next;status="混合端口已保存";
+                }
+            }else if(action=="save"&&!Engine.Active){
                 var next=json.Deserialize<Preferences>(value);next.Validate();
                 if(next.startup!=prefs.startup){
                     using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){

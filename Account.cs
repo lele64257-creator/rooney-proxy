@@ -160,6 +160,7 @@ sealed partial class ProxyApp {
         return data!=null&&data.TryGetValue("email",out email)&&email is string&&!String.IsNullOrWhiteSpace((string)email);
     }
     sealed class LoginSnapshot {public Map Member; public string Session;}
+    Action leavePortal;
     async Task<LoginSnapshot> OpenPortal(string page){
         string origin=site??Sites[0];
         bool login=site==null||page=="login";
@@ -180,7 +181,25 @@ sealed partial class ProxyApp {
             bar.Controls.Add(title);bar.Controls.Add(back);frame.Controls.Add(bar);
             back.Click+=(s,e)=>done.TrySetResult(true);
             frame.Disposed+=(s,e)=>done.TrySetResult(true);
-            Controls.Add(frame);frame.BringToFront();back.Focus();
+            if(!login){
+                bar.Visible=false;
+                frame.Dock=DockStyle.None;
+                leavePortal=()=>done.TrySetResult(true);
+                EventHandler layout=(s,e)=>{
+                    if(frame.IsDisposed)return;
+                    double scale=DeviceDpi/96.0*web.ZoomFactor;
+                    int x=(int)Math.Round((ClientSize.Width<=900*scale?163:192)*scale);
+                    frame.SetBounds(x,0,Math.Max(1,ClientSize.Width-x),ClientSize.Height);
+                };
+                EventHandler<EventArgs> zoom=(s,e)=>layout(s,e);
+                ClientSizeChanged+=layout;web.ZoomFactorChanged+=zoom;
+                frame.Disposed+=(s,e)=>{
+                    ClientSizeChanged-=layout;web.ZoomFactorChanged-=zoom;leavePortal=null;
+                };
+                layout(null,EventArgs.Empty);
+            }
+            Controls.Add(frame);frame.BringToFront();
+            if(login)back.Focus();
             using(var timeout=new Timer{Interval=20000}){
                 timeout.Tick+=(s,e)=>{timeout.Stop();info.Text="加载超时，请检查网络后重试。";retry.Enabled=true;banner.Show();};
                 timeout.Start();
@@ -254,6 +273,13 @@ sealed partial class ProxyApp {
                         done.TrySetResult(true);
                     }
                 };
+                if(!login){
+                    await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                        "document.addEventListener('DOMContentLoaded',()=>{const style=document.createElement('style');"+
+                        "style.textContent='body[data-screen=dashboard] main{grid-template-columns:minmax(0,1fr)!important} #dashboard-nav,#display-controls{display:none!important}';"+
+                        "document.head.appendChild(style)},{once:true})");
+                    if(done.Task.IsCompleted)throw new OperationCanceledException();
+                }
                 core.Navigate(start);
                 await done.Task;
                 if(IsDisposed||frame.IsDisposed||login&&!arrived)throw new OperationCanceledException();
@@ -278,19 +304,56 @@ sealed partial class ProxyApp {
             System.Text.RegularExpressions.Regex.Replace(value,"(?i)dmit","USA2"),
             @"(?i)\b(best|primary|store)\b|商店[+]","").Trim();
     }
+    // Keep subscription credentials out of command lines, logs and temporary files.
+    static byte[] SubscriptionBytes(string link,int limit){
+        var uri=new Uri(link);
+        if(uri.Scheme!="https"||uri.UserInfo!=""||uri.Fragment!=""||
+           (SiteOf(link)==null&&!(uri.Host=="3x.rooney1225.win"&&uri.Port==2096)))throw new ArgumentException();
+        try{return Engine.Get(uri.AbsoluteUri,limit);}
+        catch(WebException ex){
+            if(ex.Response!=null||ex.Status==WebExceptionStatus.TrustFailure)throw;
+            try{
+                var exe=Path.Combine(Environment.SystemDirectory,"curl.exe");
+                if(!File.Exists(exe))throw new IOException();
+                var start=new System.Diagnostics.ProcessStartInfo(exe,
+                    "-q --silent --globoff --proto =https --connect-timeout 8 --max-time 20 --max-filesize "+limit+" --write-out %{http_code} --config -"){
+                    UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+                };
+                using(var proc=System.Diagnostics.Process.Start(start))
+                using(var output=new MemoryStream()){
+                    try{
+                        proc.StandardInput.WriteLine("url = \""+uri.AbsoluteUri.Replace("\\","%5C").Replace("\"","%22")+"\"");
+                        proc.StandardInput.Close();
+                        var buf=new byte[8192];int n;
+                        while((n=proc.StandardOutput.BaseStream.Read(buf,0,buf.Length))>0){
+                            if(output.Length+n>limit+3)throw new InvalidDataException();
+                            output.Write(buf,0,n);
+                        }
+                        proc.WaitForExit();
+                        if(proc.ExitCode!=0||output.Length<3)throw new IOException();
+                        var b=output.ToArray();
+                        if(System.Text.Encoding.ASCII.GetString(b,b.Length-3,3)!="200")throw new IOException();
+                        Array.Resize(ref b,b.Length-3);return b;
+                    }finally{if(!proc.HasExited)proc.Kill();}
+                }
+            }catch{throw new WebException("Subscription",ex,ex.Status,null);}
+        }
+    }
     static void AddNodes(List<Map> result,string link,string label){
-        if(String.IsNullOrEmpty(link))return;
+        if(String.IsNullOrWhiteSpace(link))throw new InvalidDataException();
         Uri u=new Uri(link);
-        if(SiteOf(link)==null&&!(u.Host=="3x.rooney1225.win"&&u.Port==2096))throw new ArgumentException();
-        byte[] bytes;
         if(label!=""){
-            var info=new JavaScriptSerializer().Deserialize<Map>(System.Text.Encoding.UTF8.GetString(Engine.Get(link+"?format=info",524288)));
+            var info=new JavaScriptSerializer().Deserialize<Map>(System.Text.Encoding.UTF8.GetString(SubscriptionBytes(link+"?format=info",524288)));
             var clash=new Uri((string)info["subClashUrl"]);
             if(clash.GetLeftPart(UriPartial.Authority)!=u.GetLeftPart(UriPartial.Authority)||clash.Segments.Last()!=u.Segments.Last())throw new ArgumentException();
-            bytes=Engine.Get(clash.AbsoluteUri,2097152);
+            link=clash.AbsoluteUri;
         }
-        else bytes=Engine.Get(link,2097152);
-        foreach(var n in Engine.Parse(System.Text.Encoding.UTF8.GetString(bytes))){
+        var raw=System.Text.Encoding.UTF8.GetString(SubscriptionBytes(link,2097152)).TrimStart('\uFEFF',' ','\n','\r','\t');
+        if(raw.Length==0||raw.StartsWith("<"))throw new InvalidDataException();
+        List<Map> parsed;
+        try{parsed=Engine.Parse(raw);}
+        catch(Exception e){throw new FormatException("YAML",e);}
+        foreach(var n in parsed){
             n["name"]=label+DisplayName((string)n["name"]);result.Add(n);
         }
     }
@@ -320,19 +383,25 @@ sealed partial class ProxyApp {
         phase="同步节点";
         var result=new List<Map>();
         var labels=new List<object>();
-        var partial=false;
+        var partial=false;string step="节点列表";
         try{
             var links=await PortalRead(origin,session,"nodes");
-            if(links.ContainsKey("clash_url"))await Task.Run(()=>AddNodes(result,links["clash_url"] as string,""));
-            else if(links.ContainsKey("subscription_url"))partial=true;
-        }catch(SignedOut){throw;}catch(Exception ex){warning+="节点读取失败 · "+Issue(ex)+"。";partial=true;}
+            step="订阅下载";
+            object value;
+            if(links.TryGetValue("clash_url",out value)&&!String.IsNullOrWhiteSpace(value as string))
+                await Task.Run(()=>AddNodes(result,(string)value,""));
+            else if(links.ContainsKey("subscription_url")){warning+="缺少 Clash 订阅地址。";partial=true;}
+        }catch(SignedOut){throw;}catch(Exception ex){warning+=(ex is FormatException?"订阅解析失败 · 请检查 Clash 配置或节点类型":step+"失败 · "+Issue(ex))+"。";partial=true;}
         await Task.Run(()=>{
             foreach(var item in rows as System.Collections.IEnumerable??new object[0]){
                 var row=item as Map;
-                if(row==null||!row.ContainsKey("pool")||!row.ContainsKey("remaining")){partial=true;continue;}
+                if(row==null||!row.ContainsKey("pool")||!row.ContainsKey("remaining")){warning+="不计时流量数据异常。";partial=true;continue;}
                 var kind=(string)row["pool"]=="ordinary"?"普通":"家宽";
                 labels.Add(new {kind,remaining=row["remaining"]});
-                try{AddNodes(result,row["url"] as string,"不计时 · "+kind+" · ");}catch{partial=true;}
+                if(!row.ContainsKey("url")||String.IsNullOrWhiteSpace(row["url"] as string)){
+                    warning+="不计时"+kind+"订阅地址暂不可用。";partial=true;continue;
+                }
+                try{AddNodes(result,row["url"] as string,"不计时 · "+kind+" · ");}catch(Exception ex){warning+="不计时"+kind+(ex is FormatException?"订阅解析失败":"订阅下载失败 · "+Issue(ex))+"。";partial=true;}
             }
         });
         if(await Cookie(origin)!=session)throw new SignedOut();

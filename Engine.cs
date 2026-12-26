@@ -18,7 +18,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 class Preferences {
     public bool startup=false,silent=false,tun=false,ipv6=false;
     public bool updates=true,refresh=true;
-    public int mode=0,node,port=17890;
+    public int mode=0,node,port=7897;
     public string[] rules=new string[0],perfect=new string[0];
     public void Validate(){
         if(port<1||port>65535||node<0||mode<0||mode>1||rules==null||rules.Length>200||perfect==null||perfect.Length>10)throw new InvalidDataException();
@@ -47,7 +47,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/0.3.8";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/0.3.9";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -186,13 +186,17 @@ static class Engine {
         if(p!=null&&p.HasExited){child=null;p.Dispose();}
         File.Delete(FileAt("active.json"));
     }
+    public static void CheckPort(int port){
+        if(port<1||port>65535)throw new StartFailure("端口不可用，请输入 1 到 65535 之间的整数。");
+        var probe=new TcpListener(IPAddress.Loopback,port);
+        try{probe.ExclusiveAddressUse=true;probe.Start();}catch(SocketException ex){
+            throw new StartFailure("端口 "+port+(ex.SocketErrorCode==SocketError.AddressAlreadyInUse?" 已被占用":" 不可用 · "+ex.SocketErrorCode)+"，请在设置中修改混合端口。");
+        }finally{probe.Stop();}
+    }
     public static void Start(Preferences prefs,Map proxy){
         prefs.Validate();
         Directory.CreateDirectory(Root);
-        var probe=new TcpListener(IPAddress.Loopback,prefs.port);
-        try{probe.ExclusiveAddressUse=true;probe.Start();}catch(SocketException ex){
-            throw new StartFailure("端口 "+prefs.port+(ex.SocketErrorCode==SocketError.AddressAlreadyInUse?" 已被占用":" 不可用 · "+ex.SocketErrorCode)+"，请在设置中修改混合端口。");
-        }finally{probe.Stop();}
+        CheckPort(prefs.port);
         if(prefs.tun && AdapterUp())throw new StartFailure("RooneyProxy 虚拟网卡仍在运行，请先退出其他代理。");
         string exe;
         try{exe=Core();}
