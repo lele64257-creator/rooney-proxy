@@ -32,3 +32,16 @@ for(let i=0;i<6;i++){
  for(const match of elements.main.innerHTML.matchAll(/on(?:change|click)="([^"]*)"/g))new Function(match[1])
 }
 console.log('PASS settings, rules, handlers')
+let receive
+const native=vm.createContext({document:{...document,querySelectorAll:()=>[]},window:{chrome:{webview:{addEventListener:(_,fn)=>receive=fn}},scrollTo(){}}})
+vm.runInContext(html.split('<script>')[1].split('</script>')[0],native)
+assert.match(elements.main.innerHTML,/登录账号/)
+receive({data:{prefs:{node:0,mode:0},account:{email:'sample@example.invalid',balances:[],usage:{total:2**30,used:0}},nodes:[['DMIT','vless']],busy:false,on:false,message:''}})
+for(const page of [0,1,2,3]){
+ vm.runInContext('go('+page+')',native)
+ assert.doesNotMatch(elements.main.innerHTML,/模拟购买|demo@example|DMIT|primary|store|\.win|19\.90/i)
+ if(page===1)assert.match(elements.main.innerHTML,/USA2/)
+ if(page===2)assert.match(elements.main.innerHTML,/查看套餐与购买/)
+ if(page===3)assert.match(elements.main.innerHTML,/sample@example.invalid/)
+}
+console.log('PASS account, authenticated store, hidden routing')

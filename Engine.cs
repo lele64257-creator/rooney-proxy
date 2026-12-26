@@ -42,11 +42,19 @@ static class Engine {
         var path=FileAt(name);
         return File.Exists(path)?Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)):null;
     }
-    static byte[] Get(string url,int limit,bool github=false){
+    public static byte[] Get(string url,int limit,bool github=false,string cookie=null,bool logout=false){
         Uri uri;
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.IsLoopback)throw new InvalidDataException();
         var q=(HttpWebRequest)WebRequest.Create(uri);
-        q.UserAgent="RooneyProxy/0.2.0";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/0.3.0";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        if(cookie!=null){
+            q.Headers[HttpRequestHeader.Cookie]=cookie;
+            if(logout){
+                q.Method="POST";q.Headers["Origin"]=uri.GetLeftPart(UriPartial.Authority);
+                q.ContentType="application/json";q.ContentLength=2;
+                using(var body=q.GetRequestStream())body.Write(new byte[]{123,125},0,2);
+            }
+        }
         using(var res=(HttpWebResponse)q.GetResponse()){
             if(github&&res.StatusCode==HttpStatusCode.Found){
                 var dest=new Uri(res.Headers["Location"]);
@@ -68,7 +76,7 @@ static class Engine {
         var tag=(string)item["tag_name"];
         Version v;
         if(!tag.StartsWith("v")||!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
-        return v>new Version("0.2.0")?tag:"";
+        return v>new Version("0.3.0")?tag:"";
     }
     static string Hash(byte[] bytes){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
@@ -119,12 +127,6 @@ static class Engine {
             list.Add(p);if(list.Count>256)throw new InvalidDataException();
         }
         if(list.Count==0)throw new InvalidDataException();
-        return list;
-    }
-    public static List<Map> Sync(string url){
-        var raw=Encoding.UTF8.GetString(Get(url,1048576));
-        var list=Parse(raw);
-        Save("nodes",Json(new[]{url,raw}));
         return list;
     }
     public static string[] Cache(){

@@ -12,9 +12,9 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyInformationalVersion("0.2.0")]
-sealed class ProxyApp:Form{
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0")]
+sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         bool first;
         using(var mutex=new System.Threading.Mutex(true,"Local\\RooneyProxyUI",out first)){
@@ -36,8 +36,12 @@ sealed class ProxyApp:Form{
         try{
             prefs=json.Deserialize<Preferences>(Engine.Load("settings")??"{}");prefs.Validate();
         }catch{prefs=new Preferences();}
-        try{var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}catch{}
-        Text="Rooney's Proxy · 0.2.0";
+        try{
+            var saved=Engine.Load("account");
+            if(Sites.Contains(saved))site=saved;
+            else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
+        }catch{}
+        Text="Rooney's Proxy · 0.3.0";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -53,7 +57,10 @@ sealed class ProxyApp:Form{
         timer.Tick+=async(s,e)=>{
             minutes++;
             if(busy)return;
-            if(prefs.refresh&&minutes%60==0&&nodes.Count>0)await Dispatch("sync","");
+            if(site!=null&&(pendingRefresh>0||prefs.refresh&&minutes%60==0)){
+                if(pendingRefresh>0)pendingRefresh--;
+                await Dispatch("sync","");
+            }
             if(prefs.updates&&minutes%1440==0)await Dispatch("auto","");
             if(!busy&&previous!=Engine.Active)Report("内核已退出。");
         };
@@ -63,7 +70,7 @@ sealed class ProxyApp:Form{
         if(prefs.silent)Hide();
         try{
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Engine.Root,"Web"));
-            await web.EnsureCoreWebView2Async(env);
+            environment=env;await web.EnsureCoreWebView2Async(env);
             var core=web.CoreWebView2;
             core.Settings.AreHostObjectsAllowed=false;core.Settings.IsPasswordAutosaveEnabled=false;
             core.Settings.AreDevToolsEnabled=false;
@@ -79,7 +86,7 @@ sealed class ProxyApp:Form{
             core.NavigationCompleted+=async(s,e)=>{
                 if(!e.IsSuccess)return;
                 ready=true;timer.Start();Report("");
-                if(prefs.refresh&&nodes.Count>0)await Dispatch("sync","");
+                if(site!=null)await Dispatch("sync","");
                 if(prefs.updates)await Dispatch("auto","");
             };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
@@ -88,7 +95,7 @@ sealed class ProxyApp:Form{
     }
     void Report(string message){
         previous=Engine.Active;last=message;if(IsDisposed||!ready)return;
-        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,on=Engine.Active,
+        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,on=Engine.Active,
             nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
     }
     async Task Dispatch(string action,string value){
@@ -104,19 +111,26 @@ sealed class ProxyApp:Form{
                     }
                 }
                 Engine.Save("settings",Engine.Json(next));prefs=next;status="设置已保存";
-            }else if(action=="sync"){
-                var cache=Engine.Cache();
-                var url=value==""&&cache!=null?cache[0]:value;
-                if(Engine.Active&&value!=""){status="请先断开再更换订阅。";return;}
-                Report("正在更新节点…");
-                var old=prefs.node<nodes.Count?nodes[prefs.node]:null;
-                nodes=await Task.Run(()=>Engine.Sync(url));
-                int index=old==null?-1:nodes.FindIndex(p=>p["name"].Equals(old["name"])&&p["type"].Equals(old["type"]));
-                prefs.node=Math.Max(0,index);Engine.Save("settings",Engine.Json(prefs));
-                status=Engine.Active?"节点已更新，下次连接生效。":"节点已更新";
+            }else if(action=="logout"){
+                var origin=site;var loggedOut=false;
+                try{
+                    var cookie=await Cookie(origin);
+                    await Task.Run(()=>Read(origin,cookie,"logout"));loggedOut=true;
+                }catch{}
+                await ClearAccount();
+                status=loggedOut?"已退出登录。":"已在本机退出，请检查网络。";
+            }else if(action=="login"||action=="shop"||action=="orders"||action=="sync"){
+                if(action!="sync"){
+                    if(site==null&&Engine.Active){status="请先断开当前连接再登录。";return;}
+                    bool login=site==null;
+                    await OpenPortal(action);
+                    if(login){nodes.Clear();prefs.node=0;}
+                }
+                Report("正在同步账号和订阅…");
+                status=await RefreshAccount();
             }else if(action=="connect"){
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
-                if(prefs.node>=nodes.Count){status="请先导入订阅。";return;}
+                if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}
                 if(prefs.tun&&!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
                     status="TUN 需要管理员权限。请退出后以管理员身份运行。";return;
                 }
@@ -129,8 +143,11 @@ sealed class ProxyApp:Form{
                     Process.Start(new ProcessStartInfo(Engine.Releases+"/latest"){UseShellExecute=true});
                 if(action=="check")status=tag==""?"当前为最新版本":"可更新至 "+tag;
             }
+        }catch(SignedOut){
+            if(site!=null)await ClearAccount();
+            status="请登录后继续。";
         }catch{
-            status=action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅更新失败，请检查 HTTPS Clash YAML。保留原节点。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
+            status=action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅暂时无法刷新，请检查网络。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
         }finally{busy=false;Report(status);}
     }
 }
