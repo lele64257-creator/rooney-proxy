@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.5.0")]
-[assembly: AssemblyInformationalVersion("0.3.5")]
+[assembly: AssemblyVersion("0.3.6.0")]
+[assembly: AssemblyInformationalVersion("0.3.6")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -28,7 +28,7 @@ sealed partial class ProxyApp:Form{
     List<Map> nodes=new List<Map>();
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly WebView2 web=new WebView2{Dock=DockStyle.Fill};
-    readonly NotifyIcon tray=new NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="Rooney's Proxy"};
+    readonly NotifyIcon tray=new NotifyIcon{Text="Rooney's Proxy"};
     readonly Timer timer=new Timer{Interval=60000};
     int minutes;bool busy,ready,previous;
     string last="";
@@ -43,7 +43,9 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.5";
+        Text="Rooney's Proxy · 0.3.6";
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
+        tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -121,14 +123,17 @@ sealed partial class ProxyApp:Form{
                 await ClearAccount();
                 status=loggedOut?"已退出登录。":"已在本机退出，请检查网络。";
             }else if(action=="login"||action=="shop"||action=="orders"||action=="sync"){
+                LoginSnapshot verified=null;
                 if(action!="sync"){
+                    phase="打开登录页面";
                     if(site==null&&Engine.Active){status="请先断开当前连接再登录。";return;}
                     bool login=site==null;
-                    await OpenPortal(action);
+                    verified=await OpenPortal(action);
+                    if(IsDisposed)return;
                     if(login){nodes.Clear();prefs.node=0;}
                 }
                 Report("正在同步账号和订阅…");
-                status=await RefreshAccount();minutes=0;
+                status=await RefreshAccount(verified);minutes=0;
                 if(site!=null&&account!=null&&prefs.updates&&!updateChecked)CheckOnce(site);
             }else if(action=="connect"){
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
@@ -146,8 +151,14 @@ sealed partial class ProxyApp:Form{
             status=ex.Message;
         }catch(SignedOut){
             if(site!=null)await ClearAccount();
-            status="请登录后继续。";
-        }catch{
+            status="登录会话未生效或已过期，请重新登录。";
+        }catch(OperationCanceledException){
+            status="已返回客户端。";
+        }catch(Exception error){
+            if(action=="login"||action=="sync"||action=="shop"||action=="orders"){
+                status=phase+"失败 · "+Issue(error);
+                return;
+            }
             status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"更新未完成，请检查网络和保存目录权限。":action=="connect"?"启动失败，请检查客户端数据目录的写入权限。":action=="sync"?"订阅暂时无法刷新，请检查网络。":"操作失败，请检查网络或文件权限。";
         }finally{busy=false;Report(status);}
     }

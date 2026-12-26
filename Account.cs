@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Net;
+using System.IO;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -49,9 +50,30 @@ sealed partial class ProxyApp {
                 if(cookie.Name==CookieName||cookie.Name=="__Host-sub_admin")manager.DeleteCookie(cookie);
         }
     }
-    async Task OpenPortal(string page){
+    string phase="同步账号";
+    static string Issue(Exception ex){
+        var network=ex as WebException;
+        if(network!=null){
+            using(var r=network.Response as HttpWebResponse){
+                return r!=null?"HTTP "+(int)r.StatusCode:network.Status.ToString();
+            }
+        }
+        if(ex is UnauthorizedAccessException)return "无法写入本机用户目录";
+        if(ex is System.Runtime.InteropServices.COMException)return "WebView2 0x"+ex.HResult.ToString("X8");
+        if(ex is InvalidDataException||ex is ArgumentException||ex is KeyNotFoundException)return "网站返回数据格式异常";
+        return ex.GetType().Name+" 0x"+ex.HResult.ToString("X8");
+    }
+    static bool ValidMember(Map data){
+        object email;
+        return data!=null&&data.TryGetValue("email",out email)&&email is string&&!String.IsNullOrWhiteSpace((string)email);
+    }
+    sealed class LoginSnapshot {public Map Member; public string Session;}
+    async Task<LoginSnapshot> OpenPortal(string page){
         string origin=site??Sites[0];
         bool login=site==null||page=="login";
+        Map confirmed=null;
+        string confirmedOrigin=null,confirmedCookie=null;
+        bool arrived=false;
         using(var frame=new Panel{Dock=DockStyle.Fill,BackColor=System.Drawing.Color.White})
         using(var view=new WebView2{Dock=DockStyle.Fill}){
             frame.Controls.Add(view);
@@ -72,15 +94,37 @@ sealed partial class ProxyApp {
                 timeout.Start();
                 var init=view.EnsureCoreWebView2Async(environment);
                 if(await Task.WhenAny(init,done.Task,Task.Delay(18000))!=init){
-                    if(done.Task.IsCompleted)return;
+                    if(done.Task.IsCompleted)throw new OperationCanceledException();
                     timeout.Stop();
                     info.Text="浏览器初始化超时，请返回后重试。";
                     await done.Task;
-                    return;
+                    throw new OperationCanceledException();
                 }
                 await init;
                 if(frame.IsDisposed)throw new SignedOut();
                 var core=view.CoreWebView2;
+                phase="读取登录会话";
+                var memberReady=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                if(login)core.WebResourceResponseReceived+=async(s,e)=>{
+                    // Only consume the account endpoint, never the password request.
+                    try{
+                        var active=SiteOf(e.Request.Uri);
+                        if(active==null||e.Request.Uri!=active+"/api/me"||e.Request.Method!="GET"||
+                           e.Response.StatusCode!=200||frame.IsDisposed)return;
+                        var cookie=await Cookie(active);
+                        using(var stream=await e.Response.GetContentAsync()){
+                            if(stream==null||frame.IsDisposed)return;
+                            using(var reader=new StreamReader(stream)){
+                                var body=await reader.ReadToEndAsync();
+                                if(body.Length>1048576||frame.IsDisposed)return;
+                                var member=new JavaScriptSerializer().Deserialize<Map>(body);
+                                if(!ValidMember(member))return;
+                                confirmed=member;confirmedOrigin=active;confirmedCookie=cookie;
+                                memberReady.TrySetResult(true);
+                            }
+                        }
+                    }catch{} // A fresh authenticated /me is the fallback.
+                };
                 string start=origin+(login?"/login":page=="orders"?"/dashboard/orders":"/dashboard/plans");
                 retry.Click+=(s,e)=>core.Navigate(start);
                 core.NavigationCompleted+=async(s,e)=>{
@@ -112,18 +156,29 @@ sealed partial class ProxyApp {
                     var active=SiteOf(core.Source);
                     if(active==null)return;
                     var path=new Uri(core.Source).AbsolutePath;
-                    if(path.StartsWith("/dashboard"))origin=active;
+                    if(path.StartsWith("/dashboard")){origin=active;arrived=true;}
                     if(path.StartsWith("/admin")||(login&&path.StartsWith("/dashboard"))){
                         done.TrySetResult(true);
                     }
                 };
                 core.Navigate(start);
                 await done.Task;
+                if(IsDisposed||frame.IsDisposed||login&&!arrived)throw new OperationCanceledException();
+                if(login)await Task.WhenAny(memberReady.Task,Task.Delay(1800));
+                for(int i=0;;i++){
+                    try{
+                        var session=await Cookie(origin);
+                        if(confirmedOrigin!=origin||session!=confirmedCookie)confirmed=null;
+                        break;
+                    }catch(SignedOut){
+                        if(!login||i>=5)throw;
+                        await Task.Delay(200);
+                    }
+                }
             }
         }
-        if(IsDisposed)return;
-        await Cookie(origin);
         site=origin;
+        return confirmed==null?null:new LoginSnapshot{Member=confirmed,Session=confirmedCookie};
     }
     static string DisplayName(string value){
         return System.Text.RegularExpressions.Regex.Replace(
@@ -146,19 +201,30 @@ sealed partial class ProxyApp {
             n["name"]=label+DisplayName((string)n["name"]);result.Add(n);
         }
     }
-    async Task<string> RefreshAccount(){
+    async Task<string> RefreshAccount(LoginSnapshot verified){
         if(site==null)return "登录后自动同步订阅。";
         var origin=site;
+        phase="读取登录会话";
         var session=await Cookie(origin);
-        var me=await Task.Run(()=>Read(origin,session,"me"));
+        phase="读取账号资料";
+        var me=verified!=null&&verified.Session==session?verified.Member:await Task.Run(()=>Read(origin,session,"me"));
+        if(!ValidMember(me))throw new InvalidDataException();
         var email=(string)me["email"];
         if(account!=null&&(string)account["email"]!=email){Engine.Stop();nodes.Clear();}
-        account=new Map{{"email",email},{"expiry",me["expires_at"]}};
-        Engine.Save("account",origin);
+        object expiry,rows;
+        me.TryGetValue("expires_at",out expiry);
+        me.TryGetValue("untimed",out rows);
+        account=new Map{{"email",email},{"expiry",expiry}};
+        string warning="";
+        try{Engine.Save("account",origin);}
+        catch(Exception ex){warning="本机未能记住账号 · "+Issue(ex)+"。";}
+        phase="同步流量";
+        Report("已登录，正在同步流量和节点…");
         try{
             var usage=await Task.Run(()=>Read(origin,session,"usage"));
             account["usage"]=usage;
-        }catch(SignedOut){throw;}catch(WebException){}
+        }catch(SignedOut){throw;}catch(Exception ex){warning+="流量暂不可用 · "+Issue(ex)+"。";}
+        phase="同步节点";
         var result=new List<Map>();
         var labels=new List<object>();
         var partial=false;
@@ -167,8 +233,10 @@ sealed partial class ProxyApp {
                 var links=Read(origin,session,"nodes");
                 if(links.ContainsKey("clash_url"))AddNodes(result,links["clash_url"] as string,"");
                 else if(links.ContainsKey("subscription_url"))partial=true;
-            }catch(SignedOut){throw;}catch{partial=true;}
-            foreach(Map row in (System.Collections.IEnumerable)me["untimed"]){
+            }catch(SignedOut){throw;}catch(Exception ex){warning+="节点读取失败 · "+Issue(ex)+"。";partial=true;}
+            foreach(var item in rows as System.Collections.IEnumerable??new object[0]){
+                var row=item as Map;
+                if(row==null||!row.ContainsKey("pool")||!row.ContainsKey("remaining")){partial=true;continue;}
                 var kind=(string)row["pool"]=="ordinary"?"普通":"家宽";
                 labels.Add(new {kind,remaining=row["remaining"]});
                 try{AddNodes(result,row["url"] as string,"不计时 · "+kind+" · ");}catch{partial=true;}
@@ -177,10 +245,10 @@ sealed partial class ProxyApp {
         if(await Cookie(origin)!=session)throw new SignedOut();
         account["balances"]=labels;
         var old=prefs.node<nodes.Count?nodes[prefs.node]:null;
-        if(partial&&result.Count==0)return "订阅暂不可用，请稍后刷新。";
+        if(partial&&result.Count==0)return warning+"已登录，订阅暂不可用，请稍后刷新。";
         int match=old==null?-1:result.FindIndex(p=>p["name"].Equals(old["name"])&&p["type"].Equals(old["type"]));
         if(Engine.Active&&match<0)Engine.Stop();
         nodes=result;prefs.node=Math.Max(0,match);
-        return partial?"部分订阅暂不可用，请稍后刷新。":nodes.Count==0?"暂无可用节点，购买并开通后将自动同步。":Engine.Active?"已同步，下次连接生效。":"订阅已同步";
+        return warning+(partial?"部分订阅暂不可用，请稍后刷新。":nodes.Count==0?"暂无可用节点，购买并开通后将自动同步。":Engine.Active?"已同步，下次连接生效。":"订阅已同步");
     }
 }

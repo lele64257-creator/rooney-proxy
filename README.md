@@ -1,6 +1,6 @@
-# Rooney’s Proxy · Windows x64 0.3.5
+# Rooney’s Proxy · Windows x64 0.3.6
 
-[下载安装程序](https://github.com/lele64257-creator/rooney-proxy/releases/download/v0.3.5/RooneyProxy-Setup-0.3.5.exe)
+[下载安装程序](https://github.com/lele64257-creator/rooney-proxy/releases/download/v0.3.6/RooneyProxy-Setup-0.3.6.exe)
 
 登录后自动识别账号归属并读取订阅。主窗口内的购买和订单页使用真实结账页，付款前请核对金额。未进行 Windows 真机验收，请先在测试环境试用。
 
@@ -17,4 +17,4 @@
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-0.3.5.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-0.3.6.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。

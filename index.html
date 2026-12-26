@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Rooney's Proxy · 0.3.5</title>
+<title>Rooney's Proxy · 0.3.6</title>
 <style>
 *{box-sizing:border-box}body{--bg:#fafaf9;--paper:#fff;--ink:#161616;--muted:#686868;--line:#dededb;--soft:#efefed;margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;display:grid;grid-template-columns:192px 1fr;min-height:100vh}
 body.dark{--bg:#111;--paper:#1b1b1b;--ink:#f6f6f4;--line:#363636;--muted:#b4b4b4;--soft:#292929}
@@ -30,7 +30,7 @@ input,select{border:1px solid var(--line);padding:10px;border-radius:8px;backgro
 </style>
 <aside>
 <div class="logo"><svg viewBox="0 0 180 68" aria-label="Rooney's" style="stroke-width:2.1"><path d="M5 28C-8 20 66 -7 75 10S27 32 24 31Q42 29 61 40M52 14Q20 44 15 54M70 25c-13 5-12 16 0 6s-7-7 5-5l10-1c-13 3-12 15 0 5s-6-6 6-5l8-2-10 10q23-18 15-8t14-2c-11-5-19 19 8-2q-20 21 15-1c-30 43-55 53-43 34s48-36 59-32M39 50Q87 33 139 29M161 6l-4 6M176 20q-18 3-6 8t-9 6"/></svg>PROXY</div>
-<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.5</div></div>
+<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.6</div></div>
 </aside>
 <main></main><dialog></dialog>
 <script>
@@ -80,7 +80,7 @@ function setPort(){
  prefs.port=v;save()
 }
 function settings(){
- return '<section class="panel stack"><h2>本地代理</h2><label class="row"><b>混合端口</b><input id="mixedPort" type="number" min="1" max="65535" step="1" oninput="this.setCustomValidity(String())" value="'+(prefs.port||17890)+'"><button class="solid" onclick="setPort()">保存端口</button></label><small>HTTP 和 SOCKS 共用此端口，默认 17890。断开后修改，下次连接生效。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动登录后检查一次，安装包从网站直接下载')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.5</b><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></section>'
+ return '<section class="panel stack"><h2>本地代理</h2><label class="row"><b>混合端口</b><input id="mixedPort" type="number" min="1" max="65535" step="1" oninput="this.setCustomValidity(String())" value="'+(prefs.port||17890)+'"><button class="solid" onclick="setPort()">保存端口</button></label><small>HTTP 和 SOCKS 共用此端口，默认 17890。断开后修改，下次连接生效。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动登录后检查一次，安装包从网站直接下载')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.6</b><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
