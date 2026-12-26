@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Rooney's Proxy · 0.3.2</title>
+<title>Rooney's Proxy · 0.3.4</title>
 <style>
 *{box-sizing:border-box}body{--bg:#fafaf9;--paper:#fff;--ink:#161616;--muted:#686868;--line:#dededb;--soft:#efefed;margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;display:grid;grid-template-columns:192px 1fr;min-height:100vh}
 body.dark{--bg:#111;--paper:#1b1b1b;--ink:#f6f6f4;--line:#363636;--muted:#b4b4b4;--soft:#292929}
@@ -21,10 +21,16 @@ main{width:100%;max-width:1050px;margin:0 auto;padding:32px 5%}h1,h2,p{margin:0}
 dialog{width:400px;padding:28px}dialog::backdrop{background:#0006}dialog p{margin:16px 0}.order{padding:13px 0;border-top:1px solid var(--line)}.note{font-size:12px;color:var(--muted);margin:14px 4px}.plans{grid-template-columns:repeat(3,1fr)}.plans .panel{padding:18px}
 @media(max-width:900px){body{grid-template-columns:163px 1fr}main{padding:22px}.plans{grid-template-columns:1fr}.logo svg{width:120px}.globe{height:200px}}
 input,select{border:1px solid var(--line);padding:10px;border-radius:8px;background:var(--paper);color:inherit;font:inherit}input:not([type=checkbox]){flex:1;min-width:0}input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}button:disabled,select:disabled,input:disabled{opacity:.5;cursor:default}aside{overflow:auto}.route b{overflow-wrap:anywhere}.order b{overflow-wrap:anywhere}
+.mode-bar{display:flex;justify-content:center;align-items:stretch;gap:8px}
+.mode-bar .switch{height:44px;align-items:center}
+.mode-bar button,.mode-bar .tun-toggle{font-size:13px;font-weight:600;line-height:20px}
+.mode-bar button{height:100%;padding-block:0}
+.mode-bar .tun-toggle{gap:7px;padding-inline:16px;cursor:pointer}
+.mode-bar .tun-toggle input{margin:0;width:16px;height:16px;padding:0}
 </style>
 <aside>
 <div class="logo"><svg viewBox="0 0 180 68" aria-label="Rooney's" style="stroke-width:2.1"><path d="M5 28C-8 20 66 -7 75 10S27 32 24 31Q42 29 61 40M52 14Q20 44 15 54M70 25c-13 5-12 16 0 6s-7-7 5-5l10-1c-13 3-12 15 0 5s-6-6 6-5l8-2-10 10q23-18 15-8t14-2c-11-5-19 19 8-2q-20 21 15-1c-30 43-55 53-43 34s48-36 59-32M39 50Q87 33 139 29M161 6l-4 6M176 20q-18 3-6 8t-9 6"/></svg>PROXY</div>
-<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.2</div></div>
+<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.4</div></div>
 </aside>
 <main></main><dialog></dialog>
 <script>
@@ -37,7 +43,7 @@ const icon=(i,n=20)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24"><pat
 let page=0,node=0,on=false,mode=0,home=0,pay=0,orders=[]
 const host=window.chrome?.webview
 let account=null
-let prefs={startup:false,silent:false,refresh:true,updates:true,tun:false,ipv6:false,rules:[],perfect:[]},notice='',busy=false
+let prefs={port:17890,startup:false,silent:false,refresh:true,updates:true,tun:false,ipv6:false,rules:[],perfect:[]},notice='',busy=false
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 if(host){
  routes=[]
@@ -68,8 +74,13 @@ function toggle(k,v){prefs[k]=v;save()}
 function setting(key,title,desc){
  return '<label class="row order"><span><b>'+title+'</b><small style="display:block">'+desc+'</small></span><input type="checkbox" '+(prefs[key]?'checked':'')+' onchange="toggle(\''+key+'\',this.checked)"></label>'
 }
+function setPort(){
+ const input=$('#mixedPort'),v=Number(input.value)
+ if(!Number.isInteger(v)||v<1||v>65535){input.setCustomValidity('请输入 1 到 65535 之间的整数');input.reportValidity();return}
+ prefs.port=v;save()
+}
 function settings(){
- return '<section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','启动和每 24 小时检查，确认后打开发行页')+setting('refresh','自动更新节点','启动和每小时刷新订阅，已连接时下次生效')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.2</b><button class="solid" onclick="send(\'check\')">检查更新</button></section>'
+ return '<section class="panel stack"><h2>本地代理</h2><label class="row"><b>混合端口</b><input id="mixedPort" type="number" min="1" max="65535" step="1" oninput="this.setCustomValidity(String())" value="'+(prefs.port||17890)+'"><button class="solid" onclick="setPort()">保存端口</button></label><small>HTTP 和 SOCKS 共用此端口，默认 17890。断开后修改，下次连接生效。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，可手动检查')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.4</b><button class="solid" onclick="send(\'check\')">检查更新</button></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
@@ -114,14 +125,14 @@ function accountPage(){
  return '<section class="panel row"><div><h2>'+safe(account.email)+'</h2><small>'+expiry+'</small></div>'+command('logout','退出登录','')+'</section><div class="cards">'+cards+'</div><div class="row">'+command('orders','我的订单','tag')+command('sync','刷新资料','tag')+command('shop','购买套餐')+'</div>'
 }
 function shopPage(){
- return account?'<section class="panel stack"><h2>套餐与流量</h2><p>'+safe(account.email)+'</p><small>在客户端内查看当前价格、选择套餐和付款。关闭购买窗口后将刷新订阅。</small><div>'+command('shop','查看套餐与购买')+' '+command('orders','我的订单','tag')+'</div></section>':signIn()
+ return account?'<section class="panel stack"><h2>套餐与流量</h2><p>'+safe(account.email)+'</p><small>在客户端内查看当前价格、选择套餐和付款。返回客户端后将刷新订阅。</small><div>'+command('shop','查看套餐与购买')+' '+command('orders','我的订单','tag')+'</div></section>':signIn()
 }
 function nodePage(){
  const header=host?(account?'<section class="panel row"><b>我的订阅</b>'+command('sync','刷新节点')+'</section>':signIn()):''
  return header+'<section class="panel"><h2>可选节点 · '+routes.length+'</h2>'+routes.map((r,i)=>route(i,true)).join('')+(routes.length?'':'<p class="note">暂无可用节点。</p>')+'</section>'
 }
 function tabs(names,value,fn){return '<div class="switch">'+names.map((s,i)=>'<button aria-pressed="'+(value===i)+'" class="'+(value===i?'active':'')+'" onclick="'+fn+'='+i+';render()">'+s+'</button>').join('')+'</div>'}
-function go(i){page=i;render();window.scrollTo(0,0)}
+function go(i){if(host&&account&&i===2&&!busy)return send('shop');page=i;render();window.scrollTo(0,0)}
 function route(i,picker=false){
  if(!routes[i])return '<button class="route" onclick="go(1)">查看节点　›</button>'
  const [name,type,ms]=routes[i]
@@ -132,7 +143,7 @@ const stats='<div class="cards">'+usage('普通流量',40,26.55)+usage('家宽 I
 function render(){
  $('nav').innerHTML=pages.map((s,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(i)+s+'</button>').join('')
  let body=''
- if(page===0)body='<section class="panel hero">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+' <label class="switch" style="gap:6px;align-items:center;padding:9px 14px;font-size:13px"><input type="checkbox" '+(prefs.tun?'checked':'')+' onchange="toggle(\'tun\',this.checked)">TUN 模式</label><div class="globe"><svg viewBox="-170 -115 340 230">'+[30,66,98,132,159].map(r=>'<ellipse rx="'+r+'" ry="105"/>').join('')+[0,32,66,89].map(r=>'<ellipse rx="159" ry="'+r+'"/>').join('')+'</svg><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · 127.0.0.1:17890'):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel"><small>TUN 虚拟网卡需要管理员权限。关闭时请在应用内配置本地代理。</small><br><small>首次连接会从 GitHub 下载并验证 Mihomo v1.19.36。</small></section>'
+ if(page===0)body='<section class="panel hero"><div class="mode-bar">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+'<label class="switch tun-toggle"><input type="checkbox" '+(prefs.tun?'checked':'')+' onchange="toggle(\'tun\',this.checked)">TUN 模式</label></div><div class="globe"><svg viewBox="-170 -115 340 230">'+[30,66,98,132,159].map(r=>'<ellipse rx="'+r+'" ry="105"/>').join('')+[0,32,66,89].map(r=>'<ellipse rx="159" ry="'+r+'"/>').join('')+'</svg><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · 127.0.0.1:'+(prefs.port||17890)):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel"><small>TUN 虚拟网卡需要管理员权限。关闭时请在应用内配置本地代理。</small><br><small>首次连接会从 GitHub 下载并验证 Mihomo v1.19.36。</small></section>'
  if(page===1)body=nodePage()
  if(page===4)body=rulePage()
  if(page===5)body=settings()

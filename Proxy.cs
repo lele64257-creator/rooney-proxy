@@ -12,10 +12,11 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.2.0")]
-[assembly: AssemblyInformationalVersion("0.3.2")]
+[assembly: AssemblyVersion("0.3.4.0")]
+[assembly: AssemblyInformationalVersion("0.3.4")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
+        System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
         bool first;
         using(var mutex=new System.Threading.Mutex(true,"Local\\RooneyProxyUI",out first)){
             if(!first){MessageBox.Show("客户端已运行，请从系统托盘打开。");return;}
@@ -42,7 +43,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.2";
+        Text="Rooney's Proxy · 0.3.4";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -56,13 +57,12 @@ sealed partial class ProxyApp:Form{
         Shown+=LoadUI;
         FormClosing+=(s,e)=>{timer.Stop();try{Engine.Stop(true);}catch{}tray.Dispose();};
         timer.Tick+=async(s,e)=>{
-            minutes++;
+            if(site!=null&&prefs.refresh&&minutes<1440)minutes++;
             if(busy)return;
-            if(site!=null&&(pendingRefresh>0||prefs.refresh&&minutes%60==0)){
-                if(pendingRefresh>0)pendingRefresh--;
+            if(minutes>=1440&&site!=null&&prefs.refresh){
+                minutes=0;
                 await Dispatch("sync","");
             }
-            if(prefs.updates&&minutes%1440==0)await Dispatch("auto","");
             if(!busy&&previous!=Engine.Active)Report("内核已退出。");
         };
     }
@@ -86,10 +86,15 @@ sealed partial class ProxyApp:Form{
                 }catch{Report("操作未完成。");}
             };
             core.NavigationCompleted+=async(s,e)=>{
-                if(!e.IsSuccess)return;
+                if(!e.IsSuccess||ready)return;
                 ready=true;timer.Start();Report("");
                 if(site!=null)await Dispatch("sync","");
-                if(prefs.updates)await Dispatch("auto","");
+                if(prefs.updates){
+                    try{
+                        var tag=await Task.Run(()=>Engine.Latest());
+                        if(!IsDisposed&&!busy&&tag!="")Report("发现新版本 "+tag+"，请在设置中检查更新。");
+                    }catch{}
+                }
             };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
             using(var reader=new StreamReader(input))core.NavigateToString(reader.ReadToEnd());
@@ -129,32 +134,34 @@ sealed partial class ProxyApp:Form{
                     if(login){nodes.Clear();prefs.node=0;}
                 }
                 Report("正在同步账号和订阅…");
-                status=await RefreshAccount();
+                status=await RefreshAccount();minutes=0;
             }else if(action=="connect"){
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
                 if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}
                 if(prefs.tun&&!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
                     status="TUN 需要管理员权限。请退出后以管理员身份运行。";return;
                 }
-                Report("正在准备 Mihomo，首次连接需要下载官方内核…");
+                Report("正在检查本地端口和 Mihomo 内核…");
                 await Task.Run(()=>Engine.Start(prefs,nodes[prefs.node]));
                 status="内核已启动，出口可用性请自行验证。";
-            }else if(action=="check"||action=="auto"){
+            }else if(action=="check"){
                 string tag;
                 try{tag=await Task.Run(()=>Engine.Latest());}
                 catch(Exception ex){
-                    if(action=="check")status="版本检查失败 · "+ex.Message;
+                    status="版本检查失败 · "+ex.Message;
                     return;
                 }
                 if(tag!=""&&MessageBox.Show("发现 "+tag+"，打开 GitHub 发布页？","软件更新",MessageBoxButtons.YesNo)==DialogResult.Yes)
                     Process.Start(new ProcessStartInfo(Engine.Releases+"/latest"){UseShellExecute=true});
-                if(action=="check")status=tag==""?"当前为最新版本":"可更新至 "+tag;
+                status=tag==""?"当前为最新版本":"可更新至 "+tag;
             }
+        }catch(Engine.StartFailure ex){
+            status=ex.Message;
         }catch(SignedOut){
             if(site!=null)await ClearAccount();
             status="请登录后继续。";
         }catch{
-            status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"无法打开默认浏览器，请从发布页下载。":action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅暂时无法刷新，请检查网络。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
+            status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"无法打开默认浏览器，请从发布页下载。":action=="connect"?"启动失败，请检查客户端数据目录的写入权限。":action=="sync"?"订阅暂时无法刷新，请检查网络。":"操作失败，请检查网络或文件权限。";
         }finally{busy=false;Report(status);}
     }
 }

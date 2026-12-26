@@ -14,7 +14,6 @@ sealed partial class ProxyApp {
     const string CookieName="__Host-best_user";
     string site;
     Map account;
-    int pendingRefresh;
     CoreWebView2Environment environment;
     class SignedOut:Exception{}
     static string SiteOf(string value){
@@ -42,7 +41,7 @@ sealed partial class ProxyApp {
     }
     async Task ClearAccount(){
         Engine.Stop();
-        nodes.Clear();account=null;site=null;pendingRefresh=0;prefs.node=0;
+        nodes.Clear();account=null;site=null;prefs.node=0;
         Engine.Save("account","");
         foreach(var origin in Sites){
             var manager=web.CoreWebView2.CookieManager;
@@ -53,7 +52,7 @@ sealed partial class ProxyApp {
     async Task OpenPortal(string page){
         string origin=site??Sites[0];
         bool login=site==null||page=="login";
-        using(var frame=new Form{Text="Rooney’s Proxy · "+(login?"登录":page=="orders"?"我的订单":"购买套餐"),StartPosition=FormStartPosition.CenterParent,Width=1000,Height=740})
+        using(var frame=new Panel{Dock=DockStyle.Fill,BackColor=System.Drawing.Color.White})
         using(var view=new WebView2{Dock=DockStyle.Fill}){
             frame.Controls.Add(view);
             var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -61,18 +60,23 @@ sealed partial class ProxyApp {
             var info=new Label{Dock=DockStyle.Fill,Text="正在加载，请稍候…",TextAlign=System.Drawing.ContentAlignment.MiddleLeft};
             var retry=new Button{Dock=DockStyle.Right,Width=90,Text="重新加载",Enabled=false};
             banner.Controls.Add(info);banner.Controls.Add(retry);frame.Controls.Add(banner);
-            frame.FormClosed+=(s,e)=>done.TrySetResult(true);
-            frame.Show(this);
+            var bar=new Panel{Dock=DockStyle.Top,Height=48,Padding=new Padding(8)};
+            var back=new Button{Dock=DockStyle.Left,Width=105,Text="‹ 返回客户端"};
+            var title=new Label{Dock=DockStyle.Fill,Text=login?"登录":page=="orders"?"我的订单":"购买套餐",TextAlign=System.Drawing.ContentAlignment.MiddleCenter};
+            bar.Controls.Add(title);bar.Controls.Add(back);frame.Controls.Add(bar);
+            back.Click+=(s,e)=>done.TrySetResult(true);
+            frame.Disposed+=(s,e)=>done.TrySetResult(true);
+            Controls.Add(frame);frame.BringToFront();back.Focus();
             using(var timeout=new Timer{Interval=20000}){
                 timeout.Tick+=(s,e)=>{timeout.Stop();info.Text="加载超时，请检查网络后重试。";retry.Enabled=true;banner.Show();};
                 timeout.Start();
                 var init=view.EnsureCoreWebView2Async(environment);
                 if(await Task.WhenAny(init,done.Task,Task.Delay(18000))!=init){
-                    if(frame.IsDisposed)return;
+                    if(done.Task.IsCompleted)return;
                     timeout.Stop();
-                    info.Text="浏览器初始化超时，请关闭窗口后重新登录。";
+                    info.Text="浏览器初始化超时，请返回后重试。";
                     await done.Task;
-                    throw new SignedOut();
+                    return;
                 }
                 await init;
                 if(frame.IsDisposed)throw new SignedOut();
@@ -110,16 +114,16 @@ sealed partial class ProxyApp {
                     var path=new Uri(core.Source).AbsolutePath;
                     if(path.StartsWith("/dashboard"))origin=active;
                     if(path.StartsWith("/admin")||(login&&path.StartsWith("/dashboard"))){
-                        if(frame.IsHandleCreated)frame.BeginInvoke((Action)(()=>{if(!frame.IsDisposed)frame.Close();}));
+                        done.TrySetResult(true);
                     }
                 };
                 core.Navigate(start);
                 await done.Task;
             }
         }
+        if(IsDisposed)return;
         await Cookie(origin);
         site=origin;
-        if(!login)pendingRefresh=5;
     }
     static string DisplayName(string value){
         return System.Text.RegularExpressions.Regex.Replace(
