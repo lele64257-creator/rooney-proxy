@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyInformationalVersion("0.3.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyInformationalVersion("0.3.1")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         bool first;
@@ -41,7 +41,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.0";
+        Text="Rooney's Proxy · 0.3.1";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -80,6 +80,7 @@ sealed partial class ProxyApp:Form{
                 if(!ready||busy||e.Source!="about:blank")return;
                 try{
                     var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
+                    await Task.Yield();
                     await Dispatch(msg[0],msg[1]);
                 }catch{Report("操作未完成。");}
             };
@@ -138,7 +139,12 @@ sealed partial class ProxyApp:Form{
                 await Task.Run(()=>Engine.Start(prefs,nodes[prefs.node]));
                 status="内核已启动，出口可用性请自行验证。";
             }else if(action=="check"||action=="auto"){
-                var tag=await Task.Run(()=>Engine.Latest());
+                string tag;
+                try{tag=await Task.Run(()=>Engine.Latest());}
+                catch(Exception ex){
+                    if(action=="check")status="版本检查失败 · "+ex.Message;
+                    return;
+                }
                 if(tag!=""&&MessageBox.Show("发现 "+tag+"，打开 GitHub 发布页？","软件更新",MessageBoxButtons.YesNo)==DialogResult.Yes)
                     Process.Start(new ProcessStartInfo(Engine.Releases+"/latest"){UseShellExecute=true});
                 if(action=="check")status=tag==""?"当前为最新版本":"可更新至 "+tag;
@@ -147,7 +153,7 @@ sealed partial class ProxyApp:Form{
             if(site!=null)await ClearAccount();
             status="请登录后继续。";
         }catch{
-            status=action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅暂时无法刷新，请检查网络。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
+            status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"无法打开默认浏览器，请从发布页下载。":action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅暂时无法刷新，请检查网络。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
         }finally{busy=false;Report(status);}
     }
 }

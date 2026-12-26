@@ -45,3 +45,10 @@ for(const page of [0,1,2,3]){
  if(page===3)assert.match(elements.main.innerHTML,/sample@example.invalid/)
 }
 console.log('PASS account, authenticated store, hidden routing')
+vm.runInContext('go(0)',native)
+assert.match(elements.main.innerHTML,/全局代理.*TUN 模式.*class="globe"/)
+vm.runInContext('prefs.perfect=[];prefs.rules=[];go(4)',native)
+assert.match(elements.main.innerHTML,/跟随后续规则/)
+vm.runInContext('go(5)',native)
+assert.match(elements.main.innerHTML,/IPv6 双栈/)
+console.log('PASS TUN placement, rule label and IPv6 setting')

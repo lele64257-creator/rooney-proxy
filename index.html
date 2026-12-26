@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Rooney's Proxy · 0.3.0</title>
+<title>Rooney's Proxy · 0.3.1</title>
 <style>
 *{box-sizing:border-box}body{--bg:#fafaf9;--paper:#fff;--ink:#161616;--muted:#686868;--line:#dededb;--soft:#efefed;margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;display:grid;grid-template-columns:192px 1fr;min-height:100vh}
 body.dark{--bg:#111;--paper:#1b1b1b;--ink:#f6f6f4;--line:#363636;--muted:#b4b4b4;--soft:#292929}
@@ -24,7 +24,7 @@ input,select{border:1px solid var(--line);padding:10px;border-radius:8px;backgro
 </style>
 <aside>
 <div class="logo"><svg viewBox="0 0 180 68" aria-label="Rooney's" style="stroke-width:2.1"><path d="M5 28C-8 20 66 -7 75 10S27 32 24 31Q42 29 61 40M52 14Q20 44 15 54M70 25c-13 5-12 16 0 6s-7-7 5-5l10-1c-13 3-12 15 0 5s-6-6 6-5l8-2-10 10q23-18 15-8t14-2c-11-5-19 19 8-2q-20 21 15-1c-30 43-55 53-43 34s48-36 59-32M39 50Q87 33 139 29M161 6l-4 6M176 20q-18 3-6 8t-9 6"/></svg>PROXY</div>
-<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.0</div></div>
+<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.1</div></div>
 </aside>
 <main></main><dialog></dialog>
 <script>
@@ -37,7 +37,7 @@ const icon=(i,n=20)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24"><pat
 let page=0,node=0,on=false,mode=0,home=0,pay=0,orders=[]
 const host=window.chrome?.webview
 let account=null
-let prefs={startup:false,silent:false,refresh:true,updates:true,tun:false,rules:[],perfect:[]},notice='',busy=false
+let prefs={startup:false,silent:false,refresh:true,updates:true,tun:false,ipv6:false,rules:[],perfect:[]},notice='',busy=false
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 if(host){
  routes=[]
@@ -69,7 +69,7 @@ function setting(key,title,desc){
  return '<label class="row order"><span><b>'+title+'</b><small style="display:block">'+desc+'</small></span><input type="checkbox" '+(prefs[key]?'checked':'')+' onchange="toggle(\''+key+'\',this.checked)"></label>'
 }
 function settings(){
- return '<section class="panel stack"><h2>启动与更新</h2>'+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','启动和每 24 小时检查，确认后打开发行页')+setting('refresh','自动更新节点','启动和每小时刷新订阅，已连接时下次生效')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.0</b><button class="solid" onclick="send(\'check\')">检查更新</button></section>'
+ return '<section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','启动和每 24 小时检查，确认后打开发行页')+setting('refresh','自动更新节点','启动和每小时刷新订阅，已连接时下次生效')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.1</b><button class="solid" onclick="send(\'check\')">检查更新</button></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
@@ -93,7 +93,7 @@ function rulePage(){
  }).join('')
  const groups=['github','google','youtube','ai','netflix','telegram','ads'].map(key=>{
   const selected=prefs.perfect.find(x=>x.startsWith(key+','))?.split(',')[1]
-  return '<label class="row order"><b>'+({github:'GitHub',google:'Google',youtube:'YouTube',ai:'AI',netflix:'Netflix',telegram:'Telegram',ads:'广告'})[key]+'</b><select onchange="setPerfect(\''+key+'\',this.value)"><option value="">关闭</option>'+options(selected)+'</select></label>'
+  return '<label class="row order"><b>'+({github:'GitHub',google:'Google',youtube:'YouTube',ai:'AI',netflix:'Netflix',telegram:'Telegram',ads:'广告'})[key]+'</b><select onchange="setPerfect(\''+key+'\',this.value)"><option value="">跟随后续规则</option>'+options(selected)+'</select></label>'
  }).join('')
  return '<section class="panel stack"><h2>自定义分流</h2><small>智能分流按从上到下的顺序匹配。新增规则排在最前，同类型同域名会替换旧策略。全局模式忽略规则。</small><div class="row"><select id="kind"><option value="DOMAIN-SUFFIX">域名后缀</option><option value="DOMAIN">完整域名</option><option value="DOMAIN-KEYWORD">关键字</option></select><input id="domain" placeholder="example.com"><select id="policy">'+options('PROXY')+'</select><button class="solid" onclick="addRule()">添加</button></div>'+list+'</section><section class="panel"><h2>Perfect-Rules</h2><p class="note">来自 n0de-sudo / Perfect-Rules。启用后由 Mihomo 下载所选规则，部分规则需要 GeoSite 数据。默认局域网 IP 和 .cn 直连，其他走代理。</p>'+groups+'</section>'
 }
@@ -132,7 +132,7 @@ const stats='<div class="cards">'+usage('普通流量',40,26.55)+usage('家宽 I
 function render(){
  $('nav').innerHTML=pages.map((s,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(i)+s+'</button>').join('')
  let body=''
- if(page===0)body='<section class="panel hero">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+'<div class="globe"><svg viewBox="-170 -115 340 230">'+[30,66,98,132,159].map(r=>'<ellipse rx="'+r+'" ry="105"/>').join('')+[0,32,66,89].map(r=>'<ellipse rx="159" ry="'+r+'"/>').join('')+'</svg><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · 127.0.0.1:17890'):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel">'+setting('tun','TUN 模式 · 虚拟网卡','需管理员权限。关闭时请在应用内手动配置本地代理。')+'<small>首次连接会从 GitHub 下载并验证 Mihomo v1.19.36。</small></section>'
+ if(page===0)body='<section class="panel hero">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+' <label class="switch" style="gap:6px;align-items:center;padding:9px 14px;font-size:13px"><input type="checkbox" '+(prefs.tun?'checked':'')+' onchange="toggle(\'tun\',this.checked)">TUN 模式</label><div class="globe"><svg viewBox="-170 -115 340 230">'+[30,66,98,132,159].map(r=>'<ellipse rx="'+r+'" ry="105"/>').join('')+[0,32,66,89].map(r=>'<ellipse rx="159" ry="'+r+'"/>').join('')+'</svg><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · 127.0.0.1:17890'):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel"><small>TUN 虚拟网卡需要管理员权限。关闭时请在应用内配置本地代理。</small><br><small>首次连接会从 GitHub 下载并验证 Mihomo v1.19.36。</small></section>'
  if(page===1)body=nodePage()
  if(page===4)body=rulePage()
  if(page===5)body=settings()

@@ -56,31 +56,66 @@ sealed partial class ProxyApp {
         using(var frame=new Form{Text="Rooney’s Proxy · "+(login?"登录":page=="orders"?"我的订单":"购买套餐"),StartPosition=FormStartPosition.CenterParent,Width=1000,Height=740})
         using(var view=new WebView2{Dock=DockStyle.Fill}){
             frame.Controls.Add(view);
-            var formHandle=frame.Handle;
-            var browserHandle=view.Handle;
-            await view.EnsureCoreWebView2Async(environment);
-            var core=view.CoreWebView2;
-            core.Settings.IsWebMessageEnabled=false;
-            core.Settings.AreHostObjectsAllowed=false;
-            core.Settings.IsPasswordAutosaveEnabled=false;
-            core.Settings.IsStatusBarEnabled=false;
-            core.Settings.AreDevToolsEnabled=false;
-            core.Settings.AreDefaultContextMenusEnabled=false;
-            core.NewWindowRequested+=(s,e)=>e.Handled=true;
-            core.NavigationStarting+=(s,e)=>{
-                if(SiteOf(e.Uri)==null||new Uri(e.Uri).AbsolutePath.StartsWith("/admin"))e.Cancel=true;
-            };
-            core.SourceChanged+=(s,e)=>{
-                var active=SiteOf(core.Source);
-                if(active==null)return;
-                var path=new Uri(core.Source).AbsolutePath;
-                if(path.StartsWith("/dashboard"))origin=active;
-                if(path.StartsWith("/admin")||(login&&path.StartsWith("/dashboard"))){
-                    if(frame.IsHandleCreated)frame.BeginInvoke((Action)(()=>{if(!frame.IsDisposed)frame.Close();}));
+            var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var banner=new Panel{Dock=DockStyle.Top,Height=44};
+            var info=new Label{Dock=DockStyle.Fill,Text="正在加载，请稍候…",TextAlign=System.Drawing.ContentAlignment.MiddleLeft};
+            var retry=new Button{Dock=DockStyle.Right,Width=90,Text="重新加载",Enabled=false};
+            banner.Controls.Add(info);banner.Controls.Add(retry);frame.Controls.Add(banner);
+            frame.FormClosed+=(s,e)=>done.TrySetResult(true);
+            frame.Show(this);
+            using(var timeout=new Timer{Interval=20000}){
+                timeout.Tick+=(s,e)=>{timeout.Stop();info.Text="加载超时，请检查网络后重试。";retry.Enabled=true;banner.Show();};
+                timeout.Start();
+                var init=view.EnsureCoreWebView2Async(environment);
+                if(await Task.WhenAny(init,done.Task,Task.Delay(18000))!=init){
+                    if(frame.IsDisposed)return;
+                    timeout.Stop();
+                    info.Text="浏览器初始化超时，请关闭窗口后重新登录。";
+                    await done.Task;
+                    throw new SignedOut();
                 }
-            };
-            frame.Shown+=(s,e)=>core.Navigate(origin+(login?"/login":page=="orders"?"/dashboard/orders":"/dashboard/plans"));
-            frame.ShowDialog(this);
+                await init;
+                if(frame.IsDisposed)throw new SignedOut();
+                var core=view.CoreWebView2;
+                string start=origin+(login?"/login":page=="orders"?"/dashboard/orders":"/dashboard/plans");
+                retry.Click+=(s,e)=>core.Navigate(start);
+                core.NavigationCompleted+=async(s,e)=>{
+                    if(frame.IsDisposed)return;
+                    timeout.Stop();
+                    if(!e.IsSuccess||e.HttpStatusCode>=400){
+                        info.Text="加载失败 · "+(e.HttpStatusCode>=400?"HTTP "+e.HttpStatusCode:e.WebErrorStatus.ToString());
+                        retry.Enabled=true;banner.Show();return;
+                    }
+                    try{
+                        var visible=await core.ExecuteScriptAsync("document.body && document.body.innerText.trim().length > 0");
+                        if(frame.IsDisposed)return;
+                        if(visible=="true")banner.Hide();
+                        else {info.Text="页面没有显示内容，请重新加载。";retry.Enabled=true;banner.Show();}
+                    }catch{if(!frame.IsDisposed){banner.Show();retry.Enabled=true;info.Text="页面加载中断，请重试。";}}
+                };
+                core.Settings.IsWebMessageEnabled=false;
+                core.Settings.AreHostObjectsAllowed=false;
+                core.Settings.IsPasswordAutosaveEnabled=false;
+                core.Settings.IsStatusBarEnabled=false;
+                core.Settings.AreDevToolsEnabled=false;
+                core.Settings.AreDefaultContextMenusEnabled=false;
+                core.NewWindowRequested+=(s,e)=>e.Handled=true;
+                core.NavigationStarting+=(s,e)=>{
+                    timeout.Stop();timeout.Start();info.Text="正在加载，请稍候…";banner.Show();retry.Enabled=false;
+                    if(SiteOf(e.Uri)==null||new Uri(e.Uri).AbsolutePath.StartsWith("/admin"))e.Cancel=true;
+                };
+                core.SourceChanged+=(s,e)=>{
+                    var active=SiteOf(core.Source);
+                    if(active==null)return;
+                    var path=new Uri(core.Source).AbsolutePath;
+                    if(path.StartsWith("/dashboard"))origin=active;
+                    if(path.StartsWith("/admin")||(login&&path.StartsWith("/dashboard"))){
+                        if(frame.IsHandleCreated)frame.BeginInvoke((Action)(()=>{if(!frame.IsDisposed)frame.Close();}));
+                    }
+                };
+                core.Navigate(start);
+                await done.Task;
+            }
         }
         await Cookie(origin);
         site=origin;

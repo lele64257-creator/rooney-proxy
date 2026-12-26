@@ -16,7 +16,7 @@ using YamlDotNet.RepresentationModel;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 class Preferences {
-    public bool startup=false,silent=false,tun=false;
+    public bool startup=false,silent=false,tun=false,ipv6=false;
     public bool updates=true,refresh=true;
     public int mode=0,node;
     public string[] rules=new string[0],perfect=new string[0];
@@ -46,7 +46,7 @@ static class Engine {
         Uri uri;
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.IsLoopback)throw new InvalidDataException();
         var q=(HttpWebRequest)WebRequest.Create(uri);
-        q.UserAgent="RooneyProxy/0.3.0";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/0.3.1";q.AllowAutoRedirect=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.Headers[HttpRequestHeader.Cookie]=cookie;
             if(logout){
@@ -72,11 +72,29 @@ static class Engine {
         }
     }
     public static string Latest(){
-        var item=new JavaScriptSerializer().Deserialize<Map>(Encoding.UTF8.GetString(Get("https://api.github.com/repos/lele64257-creator/rooney-proxy/releases/latest",524288)));
-        var tag=(string)item["tag_name"];
         Version v;
-        if(!tag.StartsWith("v")||!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
-        return v>new Version("0.3.0")?tag:"";
+        string tag;
+        try{
+            var item=new JavaScriptSerializer().Deserialize<Map>(Encoding.UTF8.GetString(Get("https://api.github.com/repos/lele64257-creator/rooney-proxy/releases/latest",524288)));
+            tag=(string)item["tag_name"];
+            if(!tag.StartsWith("v")||!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
+        }catch{
+            var req=(HttpWebRequest)WebRequest.Create(Releases+"/latest");
+            req.UserAgent="RooneyProxy/0.3.1";req.AllowAutoRedirect=false;req.Timeout=12000;
+            try{
+                using(var response=(HttpWebResponse)req.GetResponse()){
+                    var uri=new Uri(req.RequestUri,response.Headers["Location"]??"");
+                    if(!uri.AbsoluteUri.StartsWith(Releases+"/tag/v",StringComparison.Ordinal))throw new InvalidDataException();
+                    tag=uri.Segments.Last();
+                    if(!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
+                }
+            }catch(WebException ex){
+                using(var res=ex.Response as HttpWebResponse){
+                    throw new IOException("GitHub 无法访问 · "+(res==null?ex.Status.ToString():"HTTP "+(int)res.StatusCode));
+                }
+            }catch{throw new IOException("GitHub 未返回有效版本号。");}
+        }
+        return v>new Version("0.3.1")?tag:"";
     }
     static string Hash(byte[] bytes){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
@@ -139,6 +157,7 @@ static class Engine {
         if(prefs.mode==0){
             rules.AddRange(prefs.rules);
             rules.AddRange(new[]{"IP-CIDR,127.0.0.0/8,DIRECT,no-resolve","IP-CIDR,10.0.0.0/8,DIRECT,no-resolve","IP-CIDR,192.168.0.0/16,DIRECT,no-resolve","IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"});
+            if(prefs.ipv6)rules.AddRange(new[]{"IP-CIDR6,::1/128,DIRECT,no-resolve","IP-CIDR6,fc00::/7,DIRECT,no-resolve","IP-CIDR6,fe80::/10,DIRECT,no-resolve"});
             foreach(string option in prefs.perfect){
                 var pair=option.Split(',');
                 providers[pair[0]]=new {type="http",behavior="classical",format="yaml",interval=86400,path="./rules/"+pair[0]+".yaml",url="https://raw.githubusercontent.com/n0de-sudo/Perfect-Rules/main/Clash/rules/"+pair[0]+".yaml"};
@@ -147,10 +166,10 @@ static class Engine {
             rules.Add("DOMAIN-SUFFIX,cn,DIRECT");
         }
         rules.Add("MATCH,PROXY");
-        return new Map{{"mixed-port",17890},{"bind-address","127.0.0.1"},{"allow-lan",false},{"mode","rule"},{"ipv6",false},
+        return new Map{{"mixed-port",17890},{"bind-address","127.0.0.1"},{"allow-lan",false},{"mode","rule"},{"ipv6",prefs.ipv6},
             {"proxies",new[]{proxy}},{"rule-providers",providers},{"rules",rules},
-            {"dns",new Map{{"enable",prefs.tun},{"enhanced-mode","fake-ip"},{"nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}}}},
-            {"tun",new Map{{"enable",prefs.tun},{"device","RooneyProxy"},{"stack","mixed"},{"auto-route",true},{"strict-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53"}}}}};
+            {"dns",new Map{{"enable",prefs.tun},{"ipv6",prefs.ipv6},{"enhanced-mode","fake-ip"},{"nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}}}},
+            {"tun",new Map{{"enable",prefs.tun},{"inet6-address",prefs.ipv6?new[]{"fdfe:dcba:9876::1/126"}:new string[0]},{"device","RooneyProxy"},{"stack","mixed"},{"auto-route",true},{"strict-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53"}}}}};
     }
     static bool AdapterUp(){
         return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(

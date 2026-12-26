@@ -4,13 +4,13 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;
 using Microsoft.Win32;
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
 class Setup {
     const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxy";
     static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RooneyProxy");
     static string App {get{return Path.Combine(Root,"RooneyProxy.exe");}}
     static bool PickPath(string previous){
-        using(var box=new Form{Text="安装 Rooney’s Proxy 0.3.0",ClientSize=new System.Drawing.Size(520,188),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
+        using(var box=new Form{Text="安装 Rooney’s Proxy 0.3.1",ClientSize=new System.Drawing.Size(520,188),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
         using(var browse=new FolderBrowserDialog{Description="选择安装位置，将创建 RooneyProxy 子目录"}){
             var field=new TextBox{Left=18,Top=52,Width=389,Text=Root};
             var button=new Button{Left=416,Top=50,Width=85,Text="浏览…"};
@@ -48,7 +48,7 @@ class Setup {
     static readonly string[] Files={"RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt"};
     [STAThread]static void Main(string[] args){
         bool remove=args.Length==1&&args[0]=="/remove";
-        string title="Rooney's Proxy 0.3.0";
+        string title="Rooney's Proxy 0.3.1";
         Application.EnableVisualStyles();
         try{
             string previous=null;
@@ -83,7 +83,7 @@ class Setup {
             using(var key=Registry.CurrentUser.CreateSubKey(Key)){
                 key.SetValue("InstallLocation",Root);
                 key.SetValue("DisplayName","Rooney's Proxy");
-                key.SetValue("DisplayVersion","0.3.0");
+                key.SetValue("DisplayVersion","0.3.1");
                 key.SetValue("DisplayIcon",App);
                 key.SetValue("UninstallString","\""+setup+"\" /remove");
             }
