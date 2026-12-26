@@ -31,7 +31,7 @@ sealed partial class ProxyApp {
     static Map Read(string origin,string session,string path){
         if(!Sites.Contains(origin))throw new InvalidOperationException();
         try{
-            var bytes=Engine.Get(origin+"/api/"+path,1048576,false,CookieName+"="+session,path=="logout");
+            var bytes=Engine.Get(origin+"/api/"+path,1048576,false,path=="client-version"?null:CookieName+"="+session,path=="logout");
             return new JavaScriptSerializer().Deserialize<Map>(System.Text.Encoding.UTF8.GetString(bytes));
         }catch(WebException ex){
             using(var response=ex.Response as HttpWebResponse){
@@ -79,7 +79,7 @@ sealed partial class ProxyApp {
     const string SessionFetch=@"(function(){
         if(location.origin!==ORIGIN || location.pathname!=='/login')return false;
         window.__rpResult=null;
-        fetch('/api/'+ENDPOINT,{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'})
+        fetch('/api/'+ENDPOINT,{credentials:ENDPOINT==='client-version'?'omit':'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'})
         .then(async response=>{
             if(!response.ok){window.__rpResult={status:response.status};return;}
             const text=await response.text();
@@ -89,11 +89,12 @@ sealed partial class ProxyApp {
         return true;
     })()";
     async Task<Map> PortalRead(string origin,string session,string path){
-        if(!Sites.Contains(origin)||!new[]{"me","usage","nodes","downloads"}.Contains(path))
+        bool anonymous=path=="client-version"&&session==null;
+        if(!Sites.Contains(origin)||(!anonymous&&(session==null||!new[]{"me","usage","nodes","downloads"}.Contains(path))))
             throw new InvalidOperationException();
         await apiGate.WaitAsync();
         try{
-            if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+            if(!anonymous&&(site!=origin||await Cookie(origin)!=session))throw new SignedOut();
             Map data=null;
             try{
                 var core=await ApiView(origin);
@@ -106,7 +107,7 @@ sealed partial class ProxyApp {
                     if(raw=="null")continue;
                     var reply=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(raw);
                     var code=(int)reply["status"];
-                    if(code==401)throw new SignedOut();
+                    if(code==401&&!anonymous)throw new SignedOut();
                     if(code==0)throw new WebException("Receive",WebExceptionStatus.ReceiveFailure);
                     if(code!=200)throw new PortalStatus(code);
                     data=reply["body"] as Map;
@@ -118,12 +119,12 @@ sealed partial class ProxyApp {
             catch(PortalStatus){throw;}
             catch(Exception browserError){
                 DropApiView();
-                if(IsDisposed||site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+                if(IsDisposed||!anonymous&&(site!=origin||await Cookie(origin)!=session))throw new SignedOut();
                 try{data=await Task.Run(()=>Read(origin,session,path));}
                 catch(SignedOut){throw;}
                 catch(Exception nativeError){throw new AggregateException(browserError,nativeError);}
             }
-            if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+            if(!anonymous&&(site!=origin||await Cookie(origin)!=session))throw new SignedOut();
             return data;
         }finally{apiGate.Release();}
     }
@@ -194,6 +195,7 @@ sealed partial class ProxyApp {
                 await init;
                 if(frame.IsDisposed)throw new SignedOut();
                 var core=view.CoreWebView2;
+                core.Settings.UserAgent=core.Settings.UserAgent+" RooneyProxyDesktop/1";
                 phase="读取登录会话";
                 var memberReady=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 if(login)core.WebResourceResponseReceived+=async(s,e)=>{

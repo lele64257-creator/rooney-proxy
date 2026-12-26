@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.7.0")]
-[assembly: AssemblyInformationalVersion("0.3.7")]
+[assembly: AssemblyVersion("0.3.8.0")]
+[assembly: AssemblyInformationalVersion("0.3.8")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -43,7 +43,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.7";
+        Text="Rooney's Proxy · 0.3.8";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -91,6 +91,7 @@ sealed partial class ProxyApp:Form{
                 if(!e.IsSuccess||ready)return;
                 ready=true;timer.Start();Report("");
                 if(site!=null)await Dispatch("sync","");
+                if(prefs.updates&&!IsDisposed)CheckOnce(site??Sites[0]);
             };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
             using(var reader=new StreamReader(input))core.NavigateToString(reader.ReadToEnd());
@@ -134,7 +135,6 @@ sealed partial class ProxyApp:Form{
                 }
                 Report("正在同步账号和订阅…");
                 status=await RefreshAccount(verified);minutes=0;
-                if(site!=null&&account!=null&&prefs.updates&&!updateChecked)CheckOnce(site);
             }else if(action=="connect"){
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
                 if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}

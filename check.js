@@ -85,6 +85,16 @@ async function testSessionFetch(){
   assert.equal(vm.runInContext(js,ctx),false)
   assert.equal(count,1)
  }
+ let request
+ const anonymous=vm.createContext({window:{},location:{origin,pathname:'/login'},ORIGIN:origin,ENDPOINT:'client-version',
+  fetch:async(url,opts)=>{request={url,opts};return {ok:true,status:200,text:async()=>'{"rooney":{"version":"0.3.8","size":12345}}'}}
+ })
+ assert.equal(vm.runInContext(js,anonymous),true)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(request.url,'/api/client-version')
+ assert.equal(request.opts.credentials,'omit')
+ assert.equal(anonymous.window.__rpResult.body.rooney.version,'0.3.8')
+ console.log('PASS anonymous version query')
  console.log('PASS session GET, origin, 401/403/503 and interrupted response')
 }
 testSessionFetch().catch(error=>{console.error(error);process.exitCode=1})

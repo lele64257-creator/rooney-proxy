@@ -12,7 +12,6 @@ using Microsoft.Win32.SafeHandles;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 sealed partial class ProxyApp {
-    bool updateChecked;
 
     sealed class Package {
         public readonly string VersionText,Name;
@@ -38,17 +37,21 @@ sealed partial class ProxyApp {
     }
 
     async Task<Package> QueryUpdate(string origin){
-        var session=await Cookie(origin);
-        var pkg=new Package(await PortalRead(origin,session,"downloads"));
-        if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+        Package pkg;
+        try{pkg=new Package(await PortalRead(origin,null,"client-version"));}
+        catch(PortalStatus ex){
+            if(ex.Code!=404||site!=origin||account==null)throw;
+            // Compatibility with a portal still running the previous release.
+            var session=await Cookie(origin);
+            pkg=new Package(await PortalRead(origin,session,"downloads"));
+        }
         return pkg.Number>Assembly.GetExecutingAssembly().GetName().Version?pkg:null;
     }
 
     async void CheckOnce(string origin){
-        updateChecked=true;
         try{
             var pkg=await QueryUpdate(origin);
-            if(pkg!=null&&!IsDisposed&&!busy&&site==origin)
+            if(pkg!=null&&!IsDisposed&&!busy&&(site??Sites[0])==origin)
                 Report("发现新版本 "+pkg.VersionText+"，请到设置中点击「检查更新」下载。");
         }catch{} // Background failures must not interrupt a session.
     }
@@ -75,12 +78,12 @@ sealed partial class ProxyApp {
     }
 
     async Task<string> DownloadUpdate(){
-        var origin=site;
-        if(origin==null||account==null)return "请先登录，再检查更新。";
+        var origin=site??Sites[0];
         try{
             Report("正在检查网站上的客户端版本…");
             var pkg=await QueryUpdate(origin);
             if(pkg==null)return "网站暂无更新版本。";
+            if(site!=origin||account==null)return "发现新版本 "+pkg.VersionText+"，请登录后下载。";
             string path;
             using(var dialog=new SaveFileDialog{Title="下载新版本 "+pkg.VersionText,FileName=pkg.Name+".exe",
                 Filter="Windows 安装程序 (*.exe)|*.exe",DefaultExt="exe",RestoreDirectory=true,OverwritePrompt=false}){
