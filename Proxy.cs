@@ -1,43 +1,136 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Diagnostics;
 using System.Reflection;
+using System.Security.Principal;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyInformationalVersion("0.1.0-preview")]
-
-sealed class Preview : Form {
+using Map=System.Collections.Generic.Dictionary<string,object>;
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyInformationalVersion("0.2.0")]
+sealed class ProxyApp:Form{
     [STAThread] static void Main(){
-        Application.EnableVisualStyles();
-        Application.Run(new Preview());
+        bool first;
+        using(var mutex=new System.Threading.Mutex(true,"Local\\RooneyProxyUI",out first)){
+            if(!first){MessageBox.Show("客户端已运行，请从系统托盘打开。");return;}
+            Application.EnableVisualStyles();Application.Run(new ProxyApp());
+        }
     }
-    Preview(){
-        Text="Rooney's Proxy  ·  0.1.0  ·  离线预览";
+    Preferences prefs=new Preferences();
+    List<Map> nodes=new List<Map>();
+    readonly JavaScriptSerializer json=new JavaScriptSerializer();
+    readonly WebView2 web=new WebView2{Dock=DockStyle.Fill};
+    readonly NotifyIcon tray=new NotifyIcon{Icon=System.Drawing.SystemIcons.Application,Text="Rooney's Proxy"};
+    readonly Timer timer=new Timer{Interval=60000};
+    int minutes;bool busy,ready,previous;
+    string last="";
+    const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    public ProxyApp(){
+        Directory.CreateDirectory(Engine.Root);
+        try{
+            prefs=json.Deserialize<Preferences>(Engine.Load("settings")??"{}");prefs.Validate();
+        }catch{prefs=new Preferences();}
+        try{var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}catch{}
+        Text="Rooney's Proxy · 0.2.0";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
         MinimumSize=new System.Drawing.Size(820,640);
-        Shown+=LoadPreview;
+        Controls.Add(web);
+        var menu=new ContextMenuStrip();
+        menu.Items.Add("打开工作台",null,(s,e)=>Restore());
+        menu.Items.Add("退出并断开",null,(s,e)=>Close());
+        tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();tray.Visible=true;
+        if(prefs.silent){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
+        Shown+=LoadUI;
+        FormClosing+=(s,e)=>{timer.Stop();try{Engine.Stop(true);}catch{}tray.Dispose();};
+        timer.Tick+=async(s,e)=>{
+            minutes++;
+            if(busy)return;
+            if(prefs.refresh&&minutes%60==0&&nodes.Count>0)await Dispatch("sync","");
+            if(prefs.updates&&minutes%1440==0)await Dispatch("auto","");
+            if(!busy&&previous!=Engine.Active)Report("内核已退出。");
+        };
     }
-    async void LoadPreview(object sender, EventArgs args){
+    void Restore(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
+    async void LoadUI(object sender,EventArgs args){
+        if(prefs.silent)Hide();
         try{
-            var web=new WebView2{Dock=DockStyle.Fill};
-            Controls.Add(web);
-            string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RooneyProxy","Preview");
-            var env=await CoreWebView2Environment.CreateAsync(null,profile);
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Engine.Root,"Web"));
             await web.EnsureCoreWebView2Async(env);
             var core=web.CoreWebView2;
-            core.Settings.IsWebMessageEnabled=false;
-            core.Settings.AreHostObjectsAllowed=false;
-            core.Settings.IsPasswordAutosaveEnabled=false;
+            core.Settings.AreHostObjectsAllowed=false;core.Settings.IsPasswordAutosaveEnabled=false;
+            core.Settings.AreDevToolsEnabled=false;
             core.NewWindowRequested+=(s,e)=>e.Handled=true;
-            core.NavigationStarting+=(s,e)=>{if(e.Uri!="about:blank"&&!e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
+            core.NavigationStarting+=(s,e)=>{if(ready||e.Uri!="about:blank"&&!e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase))e.Cancel=true;};
+            core.WebMessageReceived+=async(s,e)=>{
+                if(!ready||busy||e.Source!="about:blank")return;
+                try{
+                    var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
+                    await Dispatch(msg[0],msg[1]);
+                }catch{Report("操作未完成。");}
+            };
+            core.NavigationCompleted+=async(s,e)=>{
+                if(!e.IsSuccess)return;
+                ready=true;timer.Start();Report("");
+                if(prefs.refresh&&nodes.Count>0)await Dispatch("sync","");
+                if(prefs.updates)await Dispatch("auto","");
+            };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
             using(var reader=new StreamReader(input))core.NavigateToString(reader.ReadToEnd());
-        }catch(Exception e){
-            MessageBox.Show("预览启动失败，请检查 Microsoft Edge WebView2 Runtime。\n"+e.Message);
-            Close();
-        }
+        }catch{MessageBox.Show("请检查 Microsoft Edge WebView2 Runtime 安装。");Close();}
+    }
+    void Report(string message){
+        previous=Engine.Active;last=message;if(IsDisposed||!ready)return;
+        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,on=Engine.Active,
+            nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
+    }
+    async Task Dispatch(string action,string value){
+        if(busy)return;
+        busy=true;var status=last;
+        try{
+            if(action=="save"&&!Engine.Active){
+                var next=json.Deserialize<Preferences>(value);next.Validate();
+                if(next.startup!=prefs.startup){
+                    using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
+                        if(next.startup)key.SetValue("RooneyProxy","\""+Application.ExecutablePath+"\"");
+                        else key.DeleteValue("RooneyProxy",false);
+                    }
+                }
+                Engine.Save("settings",Engine.Json(next));prefs=next;status="设置已保存";
+            }else if(action=="sync"){
+                var cache=Engine.Cache();
+                var url=value==""&&cache!=null?cache[0]:value;
+                if(Engine.Active&&value!=""){status="请先断开再更换订阅。";return;}
+                Report("正在更新节点…");
+                var old=prefs.node<nodes.Count?nodes[prefs.node]:null;
+                nodes=await Task.Run(()=>Engine.Sync(url));
+                int index=old==null?-1:nodes.FindIndex(p=>p["name"].Equals(old["name"])&&p["type"].Equals(old["type"]));
+                prefs.node=Math.Max(0,index);Engine.Save("settings",Engine.Json(prefs));
+                status=Engine.Active?"节点已更新，下次连接生效。":"节点已更新";
+            }else if(action=="connect"){
+                if(Engine.Active){Engine.Stop();status="已断开";return;}
+                if(prefs.node>=nodes.Count){status="请先导入订阅。";return;}
+                if(prefs.tun&&!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
+                    status="TUN 需要管理员权限。请退出后以管理员身份运行。";return;
+                }
+                Report("正在准备 Mihomo，首次连接需要下载官方内核…");
+                await Task.Run(()=>Engine.Start(prefs,nodes[prefs.node]));
+                status="内核已启动，出口可用性请自行验证。";
+            }else if(action=="check"||action=="auto"){
+                var tag=await Task.Run(()=>Engine.Latest());
+                if(tag!=""&&MessageBox.Show("发现 "+tag+"，打开 GitHub 发布页？","软件更新",MessageBoxButtons.YesNo)==DialogResult.Yes)
+                    Process.Start(new ProcessStartInfo(Engine.Releases+"/latest"){UseShellExecute=true});
+                if(action=="check")status=tag==""?"当前为最新版本":"可更新至 "+tag;
+            }
+        }catch{
+            status=action=="connect"?"启动失败，请检查下载、规则、TUN 权限及 17890 端口。":action=="sync"?"订阅更新失败，请检查 HTTPS Clash YAML。保留原节点。":action=="auto"?status:"操作失败，请检查网络或文件权限。";
+        }finally{busy=false;Report(status);}
     }
 }

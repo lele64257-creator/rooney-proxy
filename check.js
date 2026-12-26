@@ -17,3 +17,18 @@ elements['#submit'].onclick()
 assert.match(elements.main.innerHTML,/支付宝 · ¥28.80/)
 assert.equal(run('orders.length'),1)
 console.log('PASS')
+run('on=false;go(4)')
+assert.match(elements.main.innerHTML,/Perfect-Rules/)
+for(const [id,value] of Object.entries({domain:'example.org',kind:'DOMAIN-SUFFIX',policy:'DIRECT'}))elements['#'+id]={value}
+run("addRule();setPerfect('github','PROXY')")
+assert.equal(run('prefs.rules[0]'),'DOMAIN-SUFFIX,example.org,DIRECT')
+assert.equal(run('prefs.perfect[0]'),'github,PROXY')
+run("go(5);toggle('silent',true);go(0)")
+assert.equal(run('prefs.silent'),true)
+assert.match(elements.main.innerHTML,/changeMode\(1\)/)
+assert.match(elements.main.innerHTML,/TUN/)
+for(let i=0;i<6;i++){
+ run('go('+i+')')
+ for(const match of elements.main.innerHTML.matchAll(/on(?:change|click)="([^"]*)"/g))new Function(match[1])
+}
+console.log('PASS settings, rules, handlers')
