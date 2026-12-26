@@ -13,8 +13,8 @@ Expand-Archive dist/yaml.zip dist/yaml -Force
 Copy-Item dist/yaml/lib/net47/YamlDotNet.dll,YamlDotNet-LICENSE.txt $out -Force
 $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $libs = "System.dll,System.Core.dll,System.Security.dll,System.IO.Compression.dll,System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll"
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs Account.cs
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs Account.cs Updates.cs
 if ($LASTEXITCODE -ne 0) { throw "Client build failed" }
 $resources = @("RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt") | ForEach-Object { "/resource:$out/$_,$_" }
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-0.3.4.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-0.3.5.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
 if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }

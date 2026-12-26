@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.4.0")]
-[assembly: AssemblyInformationalVersion("0.3.4")]
+[assembly: AssemblyVersion("0.3.5.0")]
+[assembly: AssemblyInformationalVersion("0.3.5")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -43,7 +43,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.4";
+        Text="Rooney's Proxy · 0.3.5";
         AutoScaleMode=AutoScaleMode.Dpi;
         StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new System.Drawing.Size(1080,760);
@@ -89,19 +89,13 @@ sealed partial class ProxyApp:Form{
                 if(!e.IsSuccess||ready)return;
                 ready=true;timer.Start();Report("");
                 if(site!=null)await Dispatch("sync","");
-                if(prefs.updates){
-                    try{
-                        var tag=await Task.Run(()=>Engine.Latest());
-                        if(!IsDisposed&&!busy&&tag!="")Report("发现新版本 "+tag+"，请在设置中检查更新。");
-                    }catch{}
-                }
             };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
             using(var reader=new StreamReader(input))core.NavigateToString(reader.ReadToEnd());
         }catch{MessageBox.Show("请检查 Microsoft Edge WebView2 Runtime 安装。");Close();}
     }
     void Report(string message){
-        previous=Engine.Active;last=message;if(IsDisposed||!ready)return;
+        previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
         web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,on=Engine.Active,
             nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
     }
@@ -135,6 +129,7 @@ sealed partial class ProxyApp:Form{
                 }
                 Report("正在同步账号和订阅…");
                 status=await RefreshAccount();minutes=0;
+                if(site!=null&&account!=null&&prefs.updates&&!updateChecked)CheckOnce(site);
             }else if(action=="connect"){
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
                 if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}
@@ -145,15 +140,7 @@ sealed partial class ProxyApp:Form{
                 await Task.Run(()=>Engine.Start(prefs,nodes[prefs.node]));
                 status="内核已启动，出口可用性请自行验证。";
             }else if(action=="check"){
-                string tag;
-                try{tag=await Task.Run(()=>Engine.Latest());}
-                catch(Exception ex){
-                    status="版本检查失败 · "+ex.Message;
-                    return;
-                }
-                if(tag!=""&&MessageBox.Show("发现 "+tag+"，打开 GitHub 发布页？","软件更新",MessageBoxButtons.YesNo)==DialogResult.Yes)
-                    Process.Start(new ProcessStartInfo(Engine.Releases+"/latest"){UseShellExecute=true});
-                status=tag==""?"当前为最新版本":"可更新至 "+tag;
+                status=await DownloadUpdate();
             }
         }catch(Engine.StartFailure ex){
             status=ex.Message;
@@ -161,7 +148,7 @@ sealed partial class ProxyApp:Form{
             if(site!=null)await ClearAccount();
             status="请登录后继续。";
         }catch{
-            status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"无法打开默认浏览器，请从发布页下载。":action=="connect"?"启动失败，请检查客户端数据目录的写入权限。":action=="sync"?"订阅暂时无法刷新，请检查网络。":"操作失败，请检查网络或文件权限。";
+            status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"更新未完成，请检查网络和保存目录权限。":action=="connect"?"启动失败，请检查客户端数据目录的写入权限。":action=="sync"?"订阅暂时无法刷新，请检查网络。":"操作失败，请检查网络或文件权限。";
         }finally{busy=false;Report(status);}
     }
 }

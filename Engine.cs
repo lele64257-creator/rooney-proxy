@@ -29,7 +29,6 @@ class Preferences {
 
 static class Engine {
     public static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RooneyProxy","Data");
-    public const string Releases="https://github.com/lele64257-creator/rooney-proxy/releases";
     static string FileAt(string name){return Path.Combine(Root,name);}
     public static string Json(object o){return new JavaScriptSerializer{MaxJsonLength=8388608}.Serialize(o);}
     public static void Save(string name,string data){
@@ -46,7 +45,7 @@ static class Engine {
         Uri uri;
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.IsLoopback)throw new InvalidDataException();
         var q=(HttpWebRequest)WebRequest.Create(uri);
-        q.UserAgent="RooneyProxy/0.3.4";q.AllowAutoRedirect=false;q.Timeout=url==LatestApi?9000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/0.3.5";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.Headers[HttpRequestHeader.Cookie]=cookie;
             if(logout){
@@ -72,51 +71,25 @@ static class Engine {
         }
     }
     public class StartFailure:Exception {public StartFailure(string message):base(message){}}
-    const string LatestApi="https://api.github.com/repos/lele64257-creator/rooney-proxy/releases/latest";
     const string CoreUrl="https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-windows-amd64-compatible-v1.19.36.zip";
-    static byte[] Github(bool core){
-        string url=core?CoreUrl:LatestApi;
-        int limit=core?40000000:524288;
-        try{return Get(url,limit,core);}
+    static byte[] DownloadCore(){
+        string url=CoreUrl;
+        int limit=40000000;
+        try{return Get(url,limit,true);}
         catch(WebException){
             var curl=Path.Combine(Environment.SystemDirectory,"curl.exe");
             if(!File.Exists(curl))throw;
             var file=Path.GetTempFileName();
             try{
-                var args="-q --fail --silent --location --proto =https --proto-redir =https --max-redirs 3 --connect-timeout 8 --max-time "+(core?"100":"15")+" --max-filesize "+limit+" --output \""+file+"\" "+url;
+                var args="-q --fail --silent --location --proto =https --proto-redir =https --max-redirs 3 --connect-timeout 8 --max-time 100 --max-filesize "+limit+" --output \""+file+"\" "+url;
                 using(var proc=Process.Start(new ProcessStartInfo(curl,args){UseShellExecute=false,CreateNoWindow=true})){
-                    if(!proc.WaitForExit(core?105000:20000)){proc.Kill();throw new WebException("timeout",WebExceptionStatus.Timeout);}
+                    if(!proc.WaitForExit(105000)){proc.Kill();throw new WebException("timeout",WebExceptionStatus.Timeout);}
                     if(proc.ExitCode!=0)throw new WebException("curl "+proc.ExitCode,proc.ExitCode==60?WebExceptionStatus.TrustFailure:proc.ExitCode==35?WebExceptionStatus.SecureChannelFailure:WebExceptionStatus.ConnectFailure);
                 }
                 if(new FileInfo(file).Length>limit)throw new InvalidDataException();
                 return File.ReadAllBytes(file);
             }finally{File.Delete(file);}
         }
-    }
-    public static string Latest(){
-        Version v;
-        string tag;
-        try{
-            var item=new JavaScriptSerializer().Deserialize<Map>(Encoding.UTF8.GetString(Github(false)));
-            tag=(string)item["tag_name"];
-            if(!tag.StartsWith("v")||!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
-        }catch{
-            var req=(HttpWebRequest)WebRequest.Create(Releases+"/latest");
-            req.UserAgent="RooneyProxy/0.3.4";req.AllowAutoRedirect=false;req.Timeout=12000;
-            try{
-                using(var response=(HttpWebResponse)req.GetResponse()){
-                    var uri=new Uri(req.RequestUri,response.Headers["Location"]??"");
-                    if(!uri.AbsoluteUri.StartsWith(Releases+"/tag/v",StringComparison.Ordinal))throw new InvalidDataException();
-                    tag=uri.Segments.Last();
-                    if(!Version.TryParse(tag.Substring(1),out v))throw new InvalidDataException();
-                }
-            }catch(WebException ex){
-                using(var res=ex.Response as HttpWebResponse){
-                    throw new IOException("GitHub 无法访问 · "+(res==null?ex.Status.ToString():"HTTP "+(int)res.StatusCode));
-                }
-            }catch{throw new IOException("GitHub 未返回有效版本号。");}
-        }
-        return v>new Version("0.3.4")?tag:"";
     }
     static string Hash(byte[] bytes){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
@@ -126,7 +99,7 @@ static class Engine {
         const string hash="b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b";
         if(!File.Exists(exe)||Hash(File.ReadAllBytes(exe))!=hash){
             var offline=FileAt("mihomo-windows-amd64-compatible-v1.19.36.zip");
-            var data=File.Exists(offline)&&new FileInfo(offline).Length<=40000000?File.ReadAllBytes(offline):Github(true);
+            var data=File.Exists(offline)&&new FileInfo(offline).Length<=40000000?File.ReadAllBytes(offline):DownloadCore();
             if(Hash(data)!="db4f54de11ebc2e8dcfeb1fe5bee722a4cdcafe66c5f79fc652a55ad98911609")throw new InvalidDataException();
             using(var z=new ZipArchive(new MemoryStream(data)))
             using(var input=z.GetEntry("mihomo-windows-amd64-compatible.exe").Open())
