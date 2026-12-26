@@ -40,6 +40,93 @@ sealed partial class ProxyApp {
             throw;
         }
     }
+    // Use the login profile for read-only portal calls. The web app never sees a native bridge.
+    WebView2 apiView;
+    readonly System.Threading.SemaphoreSlim apiGate=new System.Threading.SemaphoreSlim(1,1);
+    sealed class PortalStatus:Exception {
+        public readonly int Code;
+        public PortalStatus(int code){Code=code;}
+    }
+    void DropApiView(){
+        var view=apiView;apiView=null;
+        if(view!=null)view.Dispose();
+    }
+    async Task<CoreWebView2> ApiView(string origin){
+        var landing=origin+"/login";
+        if(apiView!=null&&!apiView.IsDisposed&&apiView.CoreWebView2!=null&&apiView.CoreWebView2.Source==landing)
+            return apiView.CoreWebView2;
+        DropApiView();
+        var view=apiView=new WebView2{Visible=false,Width=1,Height=1};
+        Controls.Add(view);
+        var handle=view.Handle;
+        var init=view.EnsureCoreWebView2Async(environment);
+        if(await Task.WhenAny(init,Task.Delay(8000))!=init)throw new TimeoutException();
+        await init;
+        var core=view.CoreWebView2;
+        core.Settings.IsScriptEnabled=false;
+        core.Settings.IsWebMessageEnabled=false;
+        core.Settings.AreHostObjectsAllowed=false;
+        core.Settings.AreDevToolsEnabled=false;
+        core.NewWindowRequested+=(s,e)=>e.Handled=true;
+        core.NavigationStarting+=(s,e)=>{if(e.Uri!=landing)e.Cancel=true;};
+        var readyPage=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        core.NavigationCompleted+=(s,e)=>readyPage.TrySetResult(e.IsSuccess&&e.HttpStatusCode==200&&core.Source==landing);
+        core.Navigate(landing);
+        if(await Task.WhenAny(readyPage.Task,Task.Delay(10000))!=readyPage.Task||!await readyPage.Task)
+            throw new IOException("Portal unavailable");
+        return core;
+    }
+    const string SessionFetch=@"(function(){
+        if(location.origin!==ORIGIN || location.pathname!=='/login')return false;
+        window.__rpResult=null;
+        fetch('/api/'+ENDPOINT,{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error'})
+        .then(async response=>{
+            if(!response.ok){window.__rpResult={status:response.status};return;}
+            const text=await response.text();
+            if(text.length>1048576)throw Error();
+            window.__rpResult={status:200,body:JSON.parse(text)};
+        }).catch(()=>{window.__rpResult={status:0};});
+        return true;
+    })()";
+    async Task<Map> PortalRead(string origin,string session,string path){
+        if(!Sites.Contains(origin)||!new[]{"me","usage","nodes","downloads"}.Contains(path))
+            throw new InvalidOperationException();
+        await apiGate.WaitAsync();
+        try{
+            if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+            Map data=null;
+            try{
+                var core=await ApiView(origin);
+                var script=SessionFetch.Replace("ORIGIN",Engine.Json(origin)).Replace("ENDPOINT",Engine.Json(path));
+                if(await core.ExecuteScriptAsync(script)!="true")throw new InvalidDataException();
+                var deadline=System.Diagnostics.Stopwatch.StartNew();
+                while(deadline.ElapsedMilliseconds<12000){
+                    await Task.Delay(100);
+                    var raw=await core.ExecuteScriptAsync("window.__rpResult");
+                    if(raw=="null")continue;
+                    var reply=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(raw);
+                    var code=(int)reply["status"];
+                    if(code==401)throw new SignedOut();
+                    if(code==0)throw new WebException("Receive",WebExceptionStatus.ReceiveFailure);
+                    if(code!=200)throw new PortalStatus(code);
+                    data=reply["body"] as Map;
+                    if(data==null||path=="me"&&!ValidMember(data))throw new InvalidDataException();
+                    break;
+                }
+                if(data==null)throw new TimeoutException();
+            }catch(SignedOut){throw;}
+            catch(PortalStatus){throw;}
+            catch(Exception browserError){
+                DropApiView();
+                if(IsDisposed||site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+                try{data=await Task.Run(()=>Read(origin,session,path));}
+                catch(SignedOut){throw;}
+                catch(Exception nativeError){throw new AggregateException(browserError,nativeError);}
+            }
+            if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
+            return data;
+        }finally{apiGate.Release();}
+    }
     async Task ClearAccount(){
         Engine.Stop();
         nodes.Clear();account=null;site=null;prefs.node=0;
@@ -52,6 +139,10 @@ sealed partial class ProxyApp {
     }
     string phase="同步账号";
     static string Issue(Exception ex){
+        var both=ex as AggregateException;
+        if(both!=null&&both.InnerExceptions.Count==2)
+            return "浏览器 "+Issue(both.InnerExceptions[0])+"，备用请求 "+Issue(both.InnerExceptions[1]);
+        if(ex is PortalStatus)return "HTTP "+((PortalStatus)ex).Code;
         var network=ex as WebException;
         if(network!=null){
             using(var r=network.Response as HttpWebResponse){
@@ -207,7 +298,7 @@ sealed partial class ProxyApp {
         phase="读取登录会话";
         var session=await Cookie(origin);
         phase="读取账号资料";
-        var me=verified!=null&&verified.Session==session?verified.Member:await Task.Run(()=>Read(origin,session,"me"));
+        var me=verified!=null&&verified.Session==session?verified.Member:await PortalRead(origin,session,"me");
         if(!ValidMember(me))throw new InvalidDataException();
         var email=(string)me["email"];
         if(account!=null&&(string)account["email"]!=email){Engine.Stop();nodes.Clear();}
@@ -221,19 +312,19 @@ sealed partial class ProxyApp {
         phase="同步流量";
         Report("已登录，正在同步流量和节点…");
         try{
-            var usage=await Task.Run(()=>Read(origin,session,"usage"));
+            var usage=await PortalRead(origin,session,"usage");
             account["usage"]=usage;
         }catch(SignedOut){throw;}catch(Exception ex){warning+="流量暂不可用 · "+Issue(ex)+"。";}
         phase="同步节点";
         var result=new List<Map>();
         var labels=new List<object>();
         var partial=false;
+        try{
+            var links=await PortalRead(origin,session,"nodes");
+            if(links.ContainsKey("clash_url"))await Task.Run(()=>AddNodes(result,links["clash_url"] as string,""));
+            else if(links.ContainsKey("subscription_url"))partial=true;
+        }catch(SignedOut){throw;}catch(Exception ex){warning+="节点读取失败 · "+Issue(ex)+"。";partial=true;}
         await Task.Run(()=>{
-            try{
-                var links=Read(origin,session,"nodes");
-                if(links.ContainsKey("clash_url"))AddNodes(result,links["clash_url"] as string,"");
-                else if(links.ContainsKey("subscription_url"))partial=true;
-            }catch(SignedOut){throw;}catch(Exception ex){warning+="节点读取失败 · "+Issue(ex)+"。";partial=true;}
             foreach(var item in rows as System.Collections.IEnumerable??new object[0]){
                 var row=item as Map;
                 if(row==null||!row.ContainsKey("pool")||!row.ContainsKey("remaining")){partial=true;continue;}

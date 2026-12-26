@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.6.0")]
-[assembly: AssemblyInformationalVersion("0.3.6")]
+[assembly: AssemblyVersion("0.3.7.0")]
+[assembly: AssemblyInformationalVersion("0.3.7")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -43,7 +43,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved))site=saved;
             else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
         }catch{}
-        Text="Rooney's Proxy · 0.3.6";
+        Text="Rooney's Proxy · 0.3.7";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;

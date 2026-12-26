@@ -59,3 +59,32 @@ assert.equal(JSON.parse(sent[1]).port,7890)
 vm.runInContext("busy=false;go(0)",native)
 assert.match(elements.main.innerHTML,/127.0.0.1:7890/)
 console.log('PASS mixed port and shop navigation')
+
+// Exercise the same-origin session fetch without a live user or password.
+async function testSessionFetch(){
+ const source=require('node:fs').readFileSync(__dirname+'/Account.cs','utf8')
+ const js=source.split('const string SessionFetch=@"')[1].split('";')[0]
+ const origin='https://example.invalid'
+ for(const code of [200,401,403,503,0]){
+  let count=0
+  const ctx=vm.createContext({window:{},location:{origin,pathname:'/login'},ORIGIN:origin,ENDPOINT:'me',
+   fetch:async (url,options)=>{
+    count++
+    assert.equal(url,'/api/me')
+    assert.equal(options.credentials,'same-origin')
+    assert.equal(options.redirect,'error')
+    assert.equal(options.cache,'no-store')
+    if(!code)throw Error('network')
+    return {ok:code===200,status:code,text:async()=>'{"email":"sample@example.invalid"}'}
+   }})
+  assert.equal(vm.runInContext(js,ctx),true)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(ctx.window.__rpResult.status,code)
+  if(code===200)assert.equal(ctx.window.__rpResult.body.email,'sample@example.invalid')
+  ctx.location.origin='https://other.invalid'
+  assert.equal(vm.runInContext(js,ctx),false)
+  assert.equal(count,1)
+ }
+ console.log('PASS session GET, origin, 401/403/503 and interrupted response')
+}
+testSessionFetch().catch(error=>{console.error(error);process.exitCode=1})

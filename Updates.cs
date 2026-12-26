@@ -39,7 +39,7 @@ sealed partial class ProxyApp {
 
     async Task<Package> QueryUpdate(string origin){
         var session=await Cookie(origin);
-        var pkg=await Task.Run(()=>new Package(Read(origin,session,"downloads")));
+        var pkg=new Package(await PortalRead(origin,session,"downloads"));
         if(site!=origin||await Cookie(origin)!=session)throw new SignedOut();
         return pkg.Number>Assembly.GetExecutingAssembly().GetName().Version?pkg:null;
     }
@@ -106,6 +106,8 @@ sealed partial class ProxyApp {
             }
             return "安装包已保存到 "+path;
         }catch(SignedOut){return "登录已过期，请重新登录后更新。";}
+        catch(PortalStatus ex){return "网站更新请求失败 · "+Issue(ex);}
+        catch(AggregateException ex){return "版本查询失败 · "+Issue(ex);}
         catch(WebException ex){
             using(var r=ex.Response as HttpWebResponse){
                 if(r!=null&&r.StatusCode==HttpStatusCode.Unauthorized)return "登录已过期，请重新登录后更新。";
