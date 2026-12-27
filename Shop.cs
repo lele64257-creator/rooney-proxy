@@ -1,0 +1,285 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Map=System.Collections.Generic.Dictionary<string,object>;
+
+sealed partial class ProxyApp {
+    // Only fixed member API paths are used. Never replay checkout on transport errors.
+    static Map ShopRequest(string origin,string session,string path,object payload){
+        if(!Sites.Contains(origin)||String.IsNullOrEmpty(session))throw new SignedOut();
+        var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
+        q.AllowAutoRedirect=false;q.KeepAlive=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.11.1";q.Accept="application/json";
+        q.CookieContainer=new CookieContainer();
+        q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
+        if(payload!=null){
+            var bytes=Encoding.UTF8.GetBytes(Engine.Json(payload));
+            q.Method="POST";q.ContentType="application/json";q.Headers["Origin"]=origin;q.ContentLength=bytes.Length;
+            using(var output=q.GetRequestStream())output.Write(bytes,0,bytes.Length);
+        }
+        HttpWebResponse response;
+        try{response=(HttpWebResponse)q.GetResponse();}
+        catch(WebException ex){response=ex.Response as HttpWebResponse;if(response==null)throw;}
+        using(response){
+            int status=(int)response.StatusCode;
+            if(status==401)throw new SignedOut();
+            if(!response.ContentType.StartsWith("application/json",StringComparison.OrdinalIgnoreCase))throw new PortalStatus(status);
+            using(var input=response.GetResponseStream())
+            using(var buf=new MemoryStream()){
+                var chunk=new byte[8192];int n;
+                while((n=input.Read(chunk,0,chunk.Length))>0){
+                    if(buf.Length+n>4194304)throw new InvalidDataException();
+                    buf.Write(chunk,0,n);
+                }
+                var data=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(Encoding.UTF8.GetString(buf.ToArray()));
+                if(status<200||status>=300)throw new ShopError(data.ContainsKey("error")?(string)data["error"]:"请求失败");
+                return data;
+            }
+        }
+    }
+    sealed class ShopError:Exception{public ShopError(string text):base(text){}}
+    async Task OpenShop(bool orders){
+        var origin=site;
+        bool left=false;
+        leavePortal=()=>left=true;
+        string session;
+        try{session=await Cookie(origin);}finally{leavePortal=null;}
+        if(left||IsDisposed)return;
+        using(var panel=new ShopPanel(this,origin,session)){
+            EventHandler layout=(s,e)=>{
+                double scale=DeviceDpi/96.0*web.ZoomFactor;
+                int x=(int)Math.Round((ClientSize.Width<=900*scale?163:192)*scale);
+                panel.SetBounds(x,0,Math.Max(1,ClientSize.Width-x),ClientSize.Height);
+            };
+            EventHandler<EventArgs> zoom=(s,e)=>layout(s,e);
+            ClientSizeChanged+=layout;web.ZoomFactorChanged+=zoom;
+            leavePortal=panel.CloseShop;
+            try{
+                Controls.Add(panel);layout(null,EventArgs.Empty);panel.BringToFront();
+                await panel.Run(orders);
+            }finally{ClientSizeChanged-=layout;web.ZoomFactorChanged-=zoom;leavePortal=null;}
+        }
+    }
+    sealed class ShopPanel:Panel {
+        readonly ProxyApp app;
+        readonly string origin,session;
+        readonly TaskCompletionSource<bool> done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        readonly FlowLayoutPanel list=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(22)};
+        readonly Label status=new Label{Dock=DockStyle.Top,AutoSize=false,Height=48,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(20,0,0,0),ForeColor=Color.Firebrick,UseMnemonic=false};
+        readonly FlowLayoutPanel nav=new FlowLayoutPanel{Height=68,Dock=DockStyle.Top,Padding=new Padding(20,10,0,0)};
+        readonly Dictionary<string,string> names=new Dictionary<string,string>();
+        bool loading,closing;
+        const string Ack="我已了解情况，代理只提供稳定干净的IP";
+        public ShopPanel(ProxyApp parent,string host,string key){
+            app=parent;origin=host;session=key;
+            BackColor=Color.White;ForeColor=Color.FromArgb(24,24,24);
+            Font=new Font("Microsoft YaHei UI",10);
+            Controls.Add(list);Controls.Add(status);Controls.Add(nav);
+            ActionButton(nav,"套餐与流量",Catalog);
+            ActionButton(nav,"我的订单",()=>Orders(0));
+            list.ClientSizeChanged+=(s,e)=>{foreach(Control row in list.Controls)row.Width=Math.Max(280,list.ClientSize.Width-70);};
+            Disposed+=(s,e)=>done.TrySetResult(true);
+        }
+        public void CloseShop(){closing=true;Hide();if(!loading)done.TrySetResult(true);}
+        public async Task Run(bool orders){
+            await Guard(orders?(Func<Task>)(()=>Orders(0)):Catalog);
+            await done.Task;
+        }
+        async Task Guard(Func<Task> action){
+            if(loading||closing)return;
+            loading=true;nav.Enabled=list.Enabled=false;status.Text="正在处理…";
+            try{await action();if(!IsDisposed&&status.Text=="正在处理…")status.Text="";}
+            catch(SignedOut){done.TrySetException(new SignedOut());}
+            catch(Exception ex){
+                if(!IsDisposed)status.Text=ex is ShopError?ex.Message:"操作未确认 · "+Issue(ex)+"。请先查看我的订单，避免重复提交。";
+            }finally{
+                loading=false;
+                if(!IsDisposed)nav.Enabled=list.Enabled=true;
+                if(closing)done.TrySetResult(true);
+            }
+        }
+        async Task<Map> Api(string path,object body=null){
+            if(closing)throw new OperationCanceledException();
+            if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
+            if(closing||IsDisposed)throw new OperationCanceledException();
+            var data=await Task.Run(()=>ShopRequest(origin,session,path,body));
+            if(closing||IsDisposed)throw new OperationCanceledException();
+            if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
+            return data;
+        }
+        static string S(Map m,string k){return m.ContainsKey(k)?Convert.ToString(m[k],System.Globalization.CultureInfo.InvariantCulture):"";}
+        static bool Yes(Map m,string k){return m.ContainsKey(k)&&Object.Equals(m[k],true);}
+        static IEnumerable<Map> Items(Map m,string k){return ((IEnumerable)m[k]).Cast<Map>();}
+        FlowLayoutPanel Row(){
+            var row=new FlowLayoutPanel{Height=1,Width=Math.Max(280,list.ClientSize.Width-70),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowOnly,BackColor=Color.FromArgb(246,246,245),Padding=new Padding(14),Margin=new Padding(0,0,0,12)};
+            list.Controls.Add(row);return row;
+        }
+        void ClearRows(){
+            list.AutoScrollPosition=Point.Empty;
+            while(list.Controls.Count>0)list.Controls[0].Dispose();
+        }
+        Label TextRow(Control row,string text,bool title=false){
+            var label=new Label{AutoSize=true,UseMnemonic=false,Text=text,MaximumSize=new Size(Math.Max(245,row.Width-50),0),Margin=new Padding(6,8,12,8)};
+            if(title)label.Font=new Font(Font.FontFamily,13,FontStyle.Bold);
+            row.Controls.Add(label);return label;
+        }
+        Button ActionButton(Control row,string text,Func<Task> action){
+            var b=new Button{Text=text,AutoSize=true,MinimumSize=new Size(94,38),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(24,24,24),ForeColor=Color.White,Padding=new Padding(8,2,8,2)};
+            b.Click+=async(s,e)=>await Guard(action);row.Controls.Add(b);return b;
+        }
+        async Task Catalog(){
+            var c=await Api("catalog");
+            var orders=await Api("orders");
+            var wait=orders["scheduled_by_pool"] as Map;
+            ClearRows();
+            foreach(string pool in new[]{"ordinary","residential"}){
+                bool home=pool=="residential",available=false;
+                TextRow(Row(),home?"家宽 IP":"普通节点",true);
+                foreach(var item in Items(c,"plans").Where(p=>S(p,"pool")==pool)){
+                    var plan=item;
+                    names[S(plan,"id")]=S(plan,"name");
+                    bool week=S(plan,"days")!=""&&S(plan,"days")!="0";
+                    string title=S(plan,"name")+" · "+S(plan,"gb")+" GB · "+S(plan,"ips")+" IP";
+                    if(S(plan,"gift_gb")=="10")title+=" · 赠 10 GB 家宽";
+                    bool enabled=Yes(plan,"available");available|=enabled;
+                    Offer(title,plan,pool,week?"天":"月",enabled&&(wait==null||!wait.ContainsKey(pool)),enabled?"已有待生效套餐":"暂未开放");
+                }
+                if(available)Offer("当期流量加购",new Map{{"price",((Map)c["traffic_prices"])[pool]}},pool,"加购",true,"");
+                var extra=(Map)c["untimed"];
+                if(extra.ContainsKey(pool)&&Yes((Map)extra[pool],"enabled"))
+                    Offer("不计时流量 · "+S((Map)extra[pool],"ips")+" IP",(Map)extra[pool],pool,"不计时",true,"");
+            }
+        }
+        void Offer(string title,Map item,string pool,string kind,bool enabled,string reason){
+            var row=Row();string unit=kind=="月"?"月":kind=="天"?S(item,"days")+" 天":"GB";
+            TextRow(row,title+"     ¥"+S(item,"price")+" / "+unit);
+            var button=ActionButton(row,enabled?"购买":reason,()=>Checkout(title,item,pool,kind));
+            button.Enabled=enabled;
+        }
+        Task Checkout(string title,Map item,string pool,string kind){
+            ClearRows();bool plan=item.ContainsKey("id"),weekly=kind=="天",extra=kind=="不计时",ack=pool=="residential"&&(plan||extra);
+            TextRow(Row(),(pool=="residential"?"家宽 IP · ":"普通 · ")+title,true);
+            var row=Row();TextRow(row,weekly?"有效期 "+S(item,"days")+" 天":plan?"购买月数":"购买 GB 数");
+            var qty=new NumericUpDown{Minimum=1,Maximum=plan?24:10000,Value=1,Width=96,Visible=!weekly};
+            row.Controls.Add(qty);
+            decimal price=decimal.Parse(S(item,"price"),System.Globalization.CultureInfo.InvariantCulture);
+            var total=TextRow(row,"",true);
+            Action quote=()=>total.Text="合计 ¥"+(price*qty.Value).ToString("0.00")+"（优惠前）";
+            quote();qty.ValueChanged+=(s,e)=>quote();
+            var coupon=new TextBox{Width=220,MaxLength=32};
+            if(plan){var r=Row();TextRow(r,"优惠码（选填）");r.Controls.Add(coupon);}
+            TextRow(Row(),plan?"同档续费会重置流量，换档到期生效。请按订单最终金额付款。":extra?"独立计量，用完即停。":"加购不改变到期时间，套餐重置时清零。");
+            var confirm=new TextBox{Width=360};
+            if(ack){
+                TextRow(Row(),"家宽代理只提供干净的家庭 IP，不保证账号不会被封禁。请完整输入下方文字。",true);
+                TextRow(Row(),Ack);Row().Controls.Add(confirm);
+            }
+            var actions=Row();string request=Guid.NewGuid().ToString();
+            var buy=ActionButton(actions,"确认下单",async()=>{
+                if(ack&&confirm.Text!=Ack)throw new ShopError("请完整输入家宽购买确认文字。");
+                var data=new Map{{"quoted_price",S(item,"price")},{"request_id",request},{"residential_ack",confirm.Text}};
+                if(plan){data["plan"]=item["id"];data["months"]=(int)qty.Value;data["coupon"]=coupon.Text.Trim().ToUpperInvariant();}
+                else{data["pool"]=pool;data["gb"]=(int)qty.Value;if(extra){data["untimed"]=true;data["quoted_ips"]=item["ips"];}}
+                var order=await Api(plan?"purchase":"traffic/purchase",data);
+                ClearRows();TextRow(Row(),"订单已创建，请到我的订单核对金额。");
+                await Detail(S(order,"id"));
+            });
+            buy.Enabled=!ack;confirm.TextChanged+=(s,e)=>buy.Enabled=confirm.Text==Ack;
+            ActionButton(actions,"返回商店",Catalog);
+            return Task.CompletedTask;
+        }
+        static string Status(Map order){
+            switch(S(order,"payment_state")){
+                case "rejected":return "付款未到账 · 待补款";
+                case "overdue":return "核实超时 · 账号暂停";
+                case "repayment_review":return "补款待核实 · 账号暂停";
+            }
+            switch(S(order,"status")){
+                case "unpaid":return "待付款";
+                case "cancelled":return "已取消";
+                case "complete":return S(order,"payment_state")=="pending"?"已开通 · 付款待核实":"已开通";
+                case "manual":return "人工处理";
+                case "expired":return "已过期";
+                case "review":return "待核实";
+                case "scheduled":return "待生效";
+                case "retry":return "等待处理";
+                default:return "处理中";
+            }
+        }
+        string Summary(Map order){
+            string key=S(order,"plan");
+            string label=Yes(order,"untimed")?"不计时":S(order,"kind")=="traffic"?"流量加购":names.ContainsKey(key)?names[key]:key=="week10"?"7 天套餐":"月套餐";
+            string gb=S(order,S(order,"kind")=="traffic"?"gb":"plan_gb");
+            return (S(order,"pool")=="residential"?"家宽 IP":"普通")+" · "+label+(gb==""?"":" · "+gb+" GB")+"    ¥"+S(order,"amount")+"    "+Status(order);
+        }
+        async Task Orders(int page){
+            var data=await Api("orders?page="+page);
+            ClearRows();TextRow(Row(),"我的订单",true);
+            foreach(var o in Items(data,"orders")){
+                string id=S(o,"id");var row=Row();
+                TextRow(row,Summary(o)+"\n"+id);
+                ActionButton(row,"查看详情",()=>Detail(id));
+            }
+            if(!Items(data,"orders").Any())TextRow(Row(),"暂无订单");
+            if(page>0)ActionButton(Row(),"上一页",()=>Orders(page-1));
+            if(Yes(data,"has_more"))ActionButton(Row(),"下一页",()=>Orders(page+1));
+        }
+        async Task Detail(string id){
+            if(String.IsNullOrWhiteSpace(id))throw new ShopError("缺少订单编号，请刷新订单。");
+            var data=await Api("orders?id="+Uri.EscapeDataString(id));
+            var o=Items(data,"orders").Single();
+            if(S(o,"id")!=id)throw new InvalidDataException();
+            ClearRows();TextRow(Row(),Summary(o),true);
+            var info=Row();TextRow(info,"订单编号  "+id);
+            ActionButton(info,"复制订单号",()=>{Clipboard.SetText(id);return Task.CompletedTask;});
+            ActionButton(info,"刷新",()=>Detail(id));
+            bool unpaid=S(o,"status")=="unpaid",rejected=S(o,"payment_state")=="rejected";
+            if(unpaid||rejected){
+                var buttons=Row();
+                var qr=new PictureBox{Width=305,Height=358,BackColor=Color.White,SizeMode=PictureBoxSizeMode.Zoom};
+                qr.Disposed+=(s,e)=>{if(qr.Image!=null)qr.Image.Dispose();};
+                var qrRow=Row();qrRow.Controls.Add(qr);
+                TextRow(qrRow,"应付 ¥"+S(o,"amount")+"\n请核对收款方和金额，付款后再申报。");
+                var wx=ActionButton(buttons,"微信支付",()=>Task.CompletedTask);
+                var ali=ActionButton(buttons,"支付宝支付",()=>Task.CompletedTask);
+                Action<bool> select=alipay=>{
+                    if(qr.Image!=null){var img=qr.Image;qr.Image=null;img.Dispose();}
+                    wx.BackColor=ali.ForeColor=alipay?Color.White:Color.Black;
+                    wx.ForeColor=ali.BackColor=alipay?Color.Black:Color.White;
+                    status.Text="";
+                    string code=S(o,alipay?"alipay_qr":"payment_qr");
+                    try{
+                        using(var stream=new MemoryStream(Convert.FromBase64String(code)))
+                        using(var image=Image.FromStream(stream))qr.Image=new Bitmap(image);
+                    }catch{status.Text="收款码加载失败，请刷新订单。";}
+                };
+                wx.Click+=(s,e)=>select(false);ali.Click+=(s,e)=>select(true);
+                select(false);
+                var fields=Row();TextRow(fields,"付款时间（香港时间）");
+                var paid=new DateTimePicker{Format=DateTimePickerFormat.Custom,CustomFormat="yyyy-MM-dd HH:mm",Value=DateTime.UtcNow.AddHours(8),Width=200};
+                fields.Controls.Add(paid);
+                ActionButton(fields,rejected?"我已补款":"我已付款",async()=>{
+                    if(MessageBox.Show(this,"确认已支付 ¥"+S(o,"amount")+"？请勿重复付款。","确认付款",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    await Api("orders/report",new {id=id,amount=S(o,"amount"),payment_time=paid.Value.ToString("yyyy-MM-ddTHH:mm",System.Globalization.CultureInfo.InvariantCulture)});
+                    ClearRows();TextRow(Row(),"付款申报已提交，请等待核实。");
+                    await Detail(id);
+                });
+                if(unpaid)ActionButton(fields,"取消订单",async()=>{
+                    if(MessageBox.Show(this,"确认取消这笔未付款订单？","取消订单",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    await Api("orders/cancel",new {id=id});
+                    ClearRows();TextRow(Row(),"已取消订单。");await Detail(id);
+                });
+            }else if(S(o,"payment_state")=="verified")TextRow(Row(),"管理员已核实到账。");
+            else if(S(o,"payment_state")=="pending")TextRow(Row(),"付款申报已提交，等待管理员核实到账。");
+            ActionButton(Row(),"返回订单列表",()=>Orders(0));
+        }
+    }
+}

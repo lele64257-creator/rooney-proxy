@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("3.11.0.0")]
-[assembly: AssemblyInformationalVersion("3.11.0")]
+[assembly: AssemblyVersion("3.11.1.0")]
+[assembly: AssemblyInformationalVersion("3.11.1")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -42,7 +42,7 @@ sealed partial class ProxyApp:Form{
             var saved=Engine.Load("account");
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
-        Text="Rooney's Proxy · 3.11.0";
+        Text="Rooney's Proxy · 3.11.1";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -149,10 +149,12 @@ sealed partial class ProxyApp:Form{
             }else if(action=="login"||action=="shop"||action=="orders"||action=="sync"){
                 LoginSnapshot verified=null;
                 if(action!="sync"){
-                    phase="打开登录页面";
+                    phase=action=="login"?"打开登录页面":"加载商店";
                     if(site==null&&Engine.Active){status="请先断开当前连接再登录。";return;}
                     bool login=site==null;
-                    verified=await OpenPortal(action);
+                    if(action=="login")verified=await OpenPortal();
+                    else if(site!=null)await OpenShop(action=="orders");
+                    else throw new SignedOut();
                     if(IsDisposed)return;
                     if(login){nodes.Clear();prefs.node=0;}
                 }

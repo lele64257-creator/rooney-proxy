@@ -208,9 +208,9 @@ sealed partial class ProxyApp {
         }catch{} // A damaged cache is replaced by the next sync.
     }
     Action leavePortal;
-    async Task<LoginSnapshot> OpenPortal(string page){
+    async Task<LoginSnapshot> OpenPortal(){
         string origin=site??Sites[0];
-        bool login=site==null||page=="login";
+
         Map confirmed=null;
         string confirmedOrigin=null,confirmedCookie=null;
         bool arrived=false;
@@ -224,29 +224,12 @@ sealed partial class ProxyApp {
             banner.Controls.Add(info);banner.Controls.Add(retry);frame.Controls.Add(banner);
             var bar=new Panel{Dock=DockStyle.Top,Height=48,Padding=new Padding(8)};
             var back=new Button{Dock=DockStyle.Left,Width=105,Text="‹ 返回客户端"};
-            var title=new Label{Dock=DockStyle.Fill,Text=login?"登录":page=="orders"?"我的订单":"购买套餐",TextAlign=System.Drawing.ContentAlignment.MiddleCenter};
+            var title=new Label{Dock=DockStyle.Fill,Text="登录",TextAlign=System.Drawing.ContentAlignment.MiddleCenter};
             bar.Controls.Add(title);bar.Controls.Add(back);frame.Controls.Add(bar);
             back.Click+=(s,e)=>done.TrySetResult(true);
             frame.Disposed+=(s,e)=>done.TrySetResult(true);
-            if(!login){
-                bar.Visible=false;
-                frame.Dock=DockStyle.None;
-                leavePortal=()=>done.TrySetResult(true);
-                EventHandler layout=(s,e)=>{
-                    if(frame.IsDisposed)return;
-                    double scale=DeviceDpi/96.0*web.ZoomFactor;
-                    int x=(int)Math.Round((ClientSize.Width<=900*scale?163:192)*scale);
-                    frame.SetBounds(x,0,Math.Max(1,ClientSize.Width-x),ClientSize.Height);
-                };
-                EventHandler<EventArgs> zoom=(s,e)=>layout(s,e);
-                ClientSizeChanged+=layout;web.ZoomFactorChanged+=zoom;
-                frame.Disposed+=(s,e)=>{
-                    ClientSizeChanged-=layout;web.ZoomFactorChanged-=zoom;leavePortal=null;
-                };
-                layout(null,EventArgs.Empty);
-            }
             Controls.Add(frame);frame.BringToFront();
-            if(login)back.Focus();
+            back.Focus();
             using(var timeout=new Timer{Interval=20000}){
                 timeout.Tick+=(s,e)=>{timeout.Stop();info.Text="加载超时，请检查网络后重试。";retry.Enabled=true;banner.Show();};
                 timeout.Start();
@@ -264,7 +247,7 @@ sealed partial class ProxyApp {
                 core.Settings.UserAgent=core.Settings.UserAgent+" RooneyProxyDesktop/1";
                 phase="读取登录会话";
                 var memberReady=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                if(login)core.WebResourceResponseReceived+=async(s,e)=>{
+                core.WebResourceResponseReceived+=async(s,e)=>{
                     // Only consume the account endpoint, never the password request.
                     try{
                         var active=SiteOf(e.Request.Uri);
@@ -284,7 +267,7 @@ sealed partial class ProxyApp {
                         }
                     }catch{} // A fresh authenticated /me is the fallback.
                 };
-                string start=origin+(login?"/login":page=="orders"?"/dashboard/orders":"/dashboard/plans");
+                string start=origin+"/login";
                 retry.Click+=(s,e)=>core.Navigate(start);
                 core.NavigationCompleted+=async(s,e)=>{
                     if(frame.IsDisposed)return;
@@ -316,28 +299,21 @@ sealed partial class ProxyApp {
                     if(active==null)return;
                     var path=new Uri(core.Source).AbsolutePath;
                     if(path.StartsWith("/dashboard")){origin=active;arrived=true;}
-                    if(path.StartsWith("/admin")||(login&&path.StartsWith("/dashboard"))){
+                    if(path.StartsWith("/admin")||path.StartsWith("/dashboard")){
                         done.TrySetResult(true);
                     }
                 };
-                if(!login){
-                    await core.AddScriptToExecuteOnDocumentCreatedAsync(
-                        "document.addEventListener('DOMContentLoaded',()=>{const style=document.createElement('style');"+
-                        "style.textContent='body[data-screen=dashboard] main{grid-template-columns:minmax(0,1fr)!important} #dashboard-nav,#display-controls{display:none!important}';"+
-                        "document.head.appendChild(style)},{once:true})");
-                    if(done.Task.IsCompleted)throw new OperationCanceledException();
-                }
                 core.Navigate(start);
                 await done.Task;
-                if(IsDisposed||frame.IsDisposed||login&&!arrived)throw new OperationCanceledException();
-                if(login)await Task.WhenAny(memberReady.Task,Task.Delay(1800));
+                if(IsDisposed||frame.IsDisposed||!arrived)throw new OperationCanceledException();
+                await Task.WhenAny(memberReady.Task,Task.Delay(1800));
                 for(int i=0;;i++){
                     try{
                         var session=await Cookie(origin);
                         if(confirmedOrigin!=origin||session!=confirmedCookie)confirmed=null;
                         break;
                     }catch(SignedOut){
-                        if(!login||i>=5)throw;
+                        if(i>=5)throw;
                     }
                     await Task.Delay(200);
                 }
