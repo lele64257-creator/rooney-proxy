@@ -16,5 +16,5 @@ $libs = "System.dll,System.Core.dll,System.Security.dll,System.IO.Compression.dl
 & $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs Account.cs Updates.cs
 if ($LASTEXITCODE -ne 0) { throw "Client build failed" }
 $resources = @("RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt") | ForEach-Object { "/resource:$out/$_,$_" }
-& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-0.3.9.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
+& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-3.10.0.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
 if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }

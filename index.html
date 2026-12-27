@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Rooney's Proxy · 0.3.9</title>
+<title>Rooney's Proxy · 3.10.0</title>
 <style>
 *{box-sizing:border-box}body{--bg:#fafaf9;--paper:#fff;--ink:#161616;--muted:#686868;--line:#dededb;--soft:#efefed;margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;display:grid;grid-template-columns:192px 1fr;min-height:100vh}
 body.dark{--bg:#111;--paper:#1b1b1b;--ink:#f6f6f4;--line:#363636;--muted:#b4b4b4;--soft:#292929}
@@ -34,7 +34,7 @@ input,select{border:1px solid var(--line);padding:10px;border-radius:8px;backgro
 </style>
 <aside>
 <div class="logo"><svg viewBox="0 0 180 68" aria-label="Rooney's" style="stroke-width:2.1"><path d="M5 28C-8 20 66 -7 75 10S27 32 24 31Q42 29 61 40M52 14Q20 44 15 54M70 25c-13 5-12 16 0 6s-7-7 5-5l10-1c-13 3-12 15 0 5s-6-6 6-5l8-2-10 10q23-18 15-8t14-2c-11-5-19 19 8-2q-20 21 15-1c-30 43-55 53-43 34s48-36 59-32M39 50Q87 33 139 29M161 6l-4 6M176 20q-18 3-6 8t-9 6"/></svg>PROXY</div>
-<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v0.3.9</div></div>
+<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v3.10.0</div></div>
 </aside>
 <main></main><dialog></dialog>
 <script>
@@ -49,11 +49,11 @@ const host=window.chrome?.webview
 let account=null
 let prefs={port:7897,startup:false,silent:false,refresh:true,updates:true,tun:false,ipv6:false,rules:[],perfect:[]},notice='',busy=false
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let portal='',queuedShop=false
+let portal='',queuedShop=false,resuming=false
 if(host){
  routes=[]
  host.addEventListener('message',({data})=>{
-  account=data.account;prefs=data.prefs;node=prefs.node;mode=prefs.mode;on=data.on;busy=data.busy;notice=data.message
+  resuming=!!data.resuming;account=data.account;prefs=data.prefs;node=prefs.node;mode=prefs.mode;on=data.on;busy=data.busy;notice=data.message
   if(!busy)portal=''
   if($('#mixedPort')&&$('dialog').open&&!busy){
    if(notice==='混合端口已保存')$('dialog').close()
@@ -76,7 +76,7 @@ function save(){
  prefs.node=node;prefs.mode=mode
  if(host)send('save',JSON.stringify(prefs));else render()
 }
-function choose(i){if(!on&&!busy){node=i;page=0;save()}}
+function choose(i){if(!on&&!busy){node=i;page=0;prefs.selected='';save()}}
 function connect(){
  if(!host){on=!on;render();return}
  if(!routes.length)return account?go(1):send('login')
@@ -106,12 +106,12 @@ function setPort(probe=false){
 }
 function banner(){
  if(!notice)return ''
- if(!/失败|错误|不可用|异常|未能|超时|过期|占用|中断|管理员权限|未完成|失效|无法|提前退出|仍在运行|未生效|缺少|请登录|暂无可用/.test(notice))return '<small>'+safe(notice)+'</small>'
+ if(!/失败|错误|不可用|异常|未能|超时|过期|占用|中断|管理员权限|未完成|失效|无法|提前退出|仍在运行|未生效|缺少|请登录|暂无可用|无可用|未保存/.test(notice))return '<small>'+safe(notice)+'</small>'
  const retry=account&&/订阅|节点|同步|流量|账号资料/.test(notice)
  return `<section class="alert" role="alert"><div><b>⚠ ${retry?'同步提醒':'请注意'}</b>${safe(notice)}</div>${retry?'<button id="retrySync" onclick="send(&quot;sync&quot;)">重新同步</button>':''}<button id="dismissAlert" aria-label="关闭提示" onclick="notice=String();render()">×</button></section>`
 }
 function settings(){
- return '<section class="panel stack"><h2>本地代理</h2><div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 0.3.9</b><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></section>'
+ return '<section class="panel stack"><h2>本地代理</h2><div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 3.10.0</b><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
@@ -175,7 +175,7 @@ function route(i,picker=false){
  const [name,type,ms]=routes[i]
  return '<button class="row route '+(picker&&i===node?'selected':'')+'" onclick="'+(picker?'choose('+i+')':'go(1)')+'"><span class="badge">US</span><b>'+safe(name)+'<small>'+safe(type)+'</small></b><small>'+(ms?ms+' ms':'')+'</small>'+(picker&&i===node?'✓':'›')+'</button>'
 }
-function usage(title,total,left){return '<section class="panel"><div class="row"><b>'+title+'</b><small>剩余 / 总量</small></div><p style="margin-top:12px"><span class="price">'+left+'</span> / '+total+' GB</p><div class="track"><div style="width:'+total?left/total*100:0+'%"></div></div></section>'}
+function usage(title,total,left){return '<section class="panel"><div class="row"><b>'+title+'</b><small>剩余 / 总量</small></div><p style="margin-top:12px"><span class="price">'+left+'</span> / '+total+' GB</p><div class="track"><div style="width:'+(total?left/total*100:0)+'%"></div></div></section>'}
 const stats='<div class="cards">'+usage('普通流量',40,26.55)+usage('家宽 IP',10,8)+'</div>'
 function render(){
  $('nav').innerHTML=pages.map((s,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(i)+s+'</button>').join('')
@@ -187,7 +187,7 @@ function render(){
  if(page===2)body=host?shopPage():'<div>'+tabs(['普通套餐','家宽 IP'],home,'home')+'</div><div class="cards plans">'+plans.slice(home*3,home*3+3).map(([title,gb,price],i)=>'<section class="panel stack"><b>'+title+'</b><div><span class="price">¥'+price+'</span><small> / 月</small></div><p>'+gb+' GB 流量'+(!home&&i===2?'<br>赠 10 GB 家宽流量':'')+'</p><button class="solid" onclick="buy('+(home*3+i)+')">模拟购买</button></section>').join('')+'</div><small>预览价格仅作示例。模拟订单不会扣款或增加真实额度。</small>'
  if(page===3)body=host?accountPage():'<section class="panel row"><h2>demo@example.com</h2><span class="tag">演示账号</span></section>'+stats+'<section class="panel stack"><h2>模拟订单</h2>'+(orders.map(s=>'<div class="order row">'+s+'</div>').join('')||'<small>暂无订单。可前往商店体验购买流程。</small>')+'<small>关闭应用后清空演示数据。</small></section>'
  if(host&&!account&&page===0&&!on)body=signIn()+body
- $('main').innerHTML='<header><h1>'+pages[page]+'</h1><span class="tag">'+(!host?'浏览器预览':!account?'未登录':on?'运行中':'未连接')+'</span></header><div class="stack">'+banner()+(on&&[0,1,4,5].includes(page)?'<small>断开后可更改设置或切换节点。</small>':'')+body+'</div>'
+ $('main').innerHTML='<header><h1>'+pages[page]+'</h1><span class="tag">'+(!host?'浏览器预览':!account?'未登录':on?'运行中':'未连接')+'</span></header><div class="stack">'+(resuming?'<div class="panel row" role="status">等待验证，通过后将自动重连。<button onclick="send(&quot;cancelResume&quot;)">取消自动重连</button></div>':'')+banner()+(on&&[0,1,4,5].includes(page)?'<small>断开后可更改设置或切换节点。</small>':'')+body+'</div>'
  if(host)document.querySelectorAll('main button,main input,main select').forEach(el=>el.disabled=busy||(on&&[0,1,4,5].includes(page)&&el.id!=='power'&&!['checkUpdate','retrySync','dismissAlert'].includes(el.id)))
 }
 function buy(i){

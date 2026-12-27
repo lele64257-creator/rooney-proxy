@@ -35,7 +35,7 @@ sealed partial class ProxyApp {
             return new JavaScriptSerializer().Deserialize<Map>(System.Text.Encoding.UTF8.GetString(bytes));
         }catch(WebException ex){
             using(var response=ex.Response as HttpWebResponse){
-                if(response!=null&&response.StatusCode==HttpStatusCode.Unauthorized)throw new SignedOut();
+                if(response!=null&&(response.StatusCode==HttpStatusCode.Unauthorized||response.StatusCode==HttpStatusCode.Forbidden))throw new SignedOut();
             }
             throw;
         }
@@ -95,7 +95,7 @@ sealed partial class ProxyApp {
         await apiGate.WaitAsync();
         try{
             if(!anonymous&&(site!=origin||await Cookie(origin)!=session))throw new SignedOut();
-            Map data=null;
+            Map data=null;Exception browserError=null;
             try{
                 var core=await ApiView(origin);
                 var script=SessionFetch.Replace("ORIGIN",Engine.Json(origin)).Replace("ENDPOINT",Engine.Json(path));
@@ -107,7 +107,7 @@ sealed partial class ProxyApp {
                     if(raw=="null")continue;
                     var reply=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(raw);
                     var code=(int)reply["status"];
-                    if(code==401&&!anonymous)throw new SignedOut();
+                    if((code==401||code==403)&&!anonymous)throw new SignedOut();
                     if(code==0)throw new WebException("Receive",WebExceptionStatus.ReceiveFailure);
                     if(code!=200)throw new PortalStatus(code);
                     data=reply["body"] as Map;
@@ -117,7 +117,8 @@ sealed partial class ProxyApp {
                 if(data==null)throw new TimeoutException();
             }catch(SignedOut){throw;}
             catch(PortalStatus){throw;}
-            catch(Exception browserError){
+            catch(Exception error){browserError=error;}
+            if(browserError!=null){
                 DropApiView();
                 if(IsDisposed||!anonymous&&(site!=origin||await Cookie(origin)!=session))throw new SignedOut();
                 try{data=await Task.Run(()=>Read(origin,session,path));}
@@ -130,8 +131,9 @@ sealed partial class ProxyApp {
     }
     async Task ClearAccount(){
         Engine.Stop();
-        nodes.Clear();account=null;site=null;prefs.node=0;
-        Engine.Save("account","");
+        ResetLease();nodes.Clear();account=null;site=null;prefs.node=0;
+        try{Engine.Save("account","");}
+        finally{Engine.Save("nodecache","");}
         foreach(var origin in Sites){
             var manager=web.CoreWebView2.CookieManager;
             foreach(var cookie in await manager.GetCookiesAsync(origin+"/"))
@@ -160,6 +162,51 @@ sealed partial class ProxyApp {
         return data!=null&&data.TryGetValue("email",out email)&&email is string&&!String.IsNullOrWhiteSpace((string)email);
     }
     sealed class LoginSnapshot {public Map Member; public string Session;}
+    sealed class NodeCache {public long Verified; public string Site,Email; public object Expiry; public List<Map> Nodes;}
+    long verifiedTicks;
+    Map resumeNode;
+    bool reconnect;
+    DateTime retryAt=DateTime.MaxValue;
+    static bool Fresh(long stamp,long now){
+        return stamp>0&&stamp<=now&&now-stamp<TimeSpan.TicksPerDay;
+    }
+    void ResetLease(){
+        verifiedTicks=0;resumeNode=null;reconnect=false;prefs.selected="";retryAt=DateTime.MaxValue;
+    }
+    static string Pool(Map n){return n.ContainsKey("_pool")?(string)n["_pool"]:"";}
+    static int Replacement(List<Map> candidates,Map old){
+        string pool=Pool(old);
+        if(String.IsNullOrEmpty(pool))return -1;
+        int exact=candidates.FindIndex(n=>Pool(n)==pool&&SameEndpoint(n,old));
+        return exact>=0?exact:candidates.FindIndex(n=>Pool(n)==pool);
+    }
+    static string NodeKey(Map node){return Pool(node)+"|"+ (string)node["type"]+"|"+(string)node["name"];}
+    static bool SameEndpoint(Map a,Map b){
+        foreach(var key in new[]{"type","server","port","uuid","password"}){
+            object x,y;a.TryGetValue(key,out x);b.TryGetValue(key,out y);
+            if(!Object.Equals(x,y))return false;
+        }
+        return true;
+    }
+    // DPAPI-encrypted, so the last good nodes stay usable while the portal is unreachable.
+    void SaveNodeCache(){
+        object expiry;account.TryGetValue("expiry",out expiry);
+        Engine.Save("nodecache",Engine.Json(new NodeCache{Verified=verifiedTicks,Site=site,Email=(string)account["email"],Expiry=expiry,Nodes=nodes}));
+    }
+    void LoadNodeCache(){
+        try{
+            var raw=Engine.Load("nodecache");
+            if(String.IsNullOrEmpty(raw))return;
+            var cache=new JavaScriptSerializer{MaxJsonLength=8388608}.Deserialize<NodeCache>(raw);
+            if(cache==null||cache.Site!=site||cache.Nodes==null||String.IsNullOrEmpty(cache.Email))return;
+            if(!Fresh(cache.Verified,DateTime.UtcNow.Ticks)){retryAt=DateTime.UtcNow;return;}
+            if(cache.Nodes.Any(n=>n==null||!n.ContainsKey("name")||!n.ContainsKey("type")||!n.ContainsKey("_pool")))return;
+            verifiedTicks=cache.Verified;
+            nodes=cache.Nodes;account=new Map{{"email",cache.Email},{"expiry",cache.Expiry}};
+            int match=nodes.FindIndex(p=>NodeKey(p)==prefs.selected);
+            prefs.node=Math.Max(0,match);
+        }catch{} // A damaged cache is replaced by the next sync.
+    }
     Action leavePortal;
     async Task<LoginSnapshot> OpenPortal(string page){
         string origin=site??Sites[0];
@@ -291,8 +338,8 @@ sealed partial class ProxyApp {
                         break;
                     }catch(SignedOut){
                         if(!login||i>=5)throw;
-                        await Task.Delay(200);
                     }
+                    await Task.Delay(200);
                 }
             }
         }
@@ -339,7 +386,7 @@ sealed partial class ProxyApp {
             }catch{throw new WebException("Subscription",ex,ex.Status,null);}
         }
     }
-    static void AddNodes(List<Map> result,string link,string label){
+    static void AddNodes(List<Map> result,string link,string label,bool ordinary=false){
         if(String.IsNullOrWhiteSpace(link))throw new InvalidDataException();
         Uri u=new Uri(link);
         if(label!=""){
@@ -354,6 +401,10 @@ sealed partial class ProxyApp {
         try{parsed=Engine.Parse(raw);}
         catch(Exception e){throw new FormatException("YAML",e);}
         foreach(var n in parsed){
+            var name=(string)n["name"];
+            bool merged=SiteOf(link)!=null;
+            n["_pool"]=label!=""?label:merged?
+                (name.StartsWith("家宽 IP · ",StringComparison.Ordinal)?"home":name.StartsWith("普通 · ",StringComparison.Ordinal)?"ordinary":""):ordinary?"ordinary":"";
             n["name"]=label+DisplayName((string)n["name"]);result.Add(n);
         }
     }
@@ -366,7 +417,7 @@ sealed partial class ProxyApp {
         var me=verified!=null&&verified.Session==session?verified.Member:await PortalRead(origin,session,"me");
         if(!ValidMember(me))throw new InvalidDataException();
         var email=(string)me["email"];
-        if(account!=null&&(string)account["email"]!=email){Engine.Stop();nodes.Clear();}
+        if(account!=null&&(string)account["email"]!=email){Engine.Stop();ResetLease();nodes.Clear();try{Engine.Save("nodecache","");}catch(IOException){throw new SignedOut();}}
         object expiry,rows;
         me.TryGetValue("expires_at",out expiry);
         me.TryGetValue("untimed",out rows);
@@ -389,13 +440,14 @@ sealed partial class ProxyApp {
             step="订阅下载";
             object value;
             if(links.TryGetValue("clash_url",out value)&&!String.IsNullOrWhiteSpace(value as string))
-                await Task.Run(()=>AddNodes(result,(string)value,""));
-            else if(links.ContainsKey("subscription_url")){warning+="缺少 Clash 订阅地址。";partial=true;}
+                await Task.Run(()=>AddNodes(result,(string)value,"",links.ContainsKey("shared_usage")&&Object.Equals(links["shared_usage"],true)));
+            else if(!links.ContainsKey("state")||!Object.Equals(links["state"],"inactive")){warning+="缺少 Clash 订阅地址。";partial=true;}
         }catch(SignedOut){throw;}catch(Exception ex){warning+=(ex is FormatException?"订阅解析失败 · 请检查 Clash 配置或节点类型":step+"失败 · "+Issue(ex))+"。";partial=true;}
         await Task.Run(()=>{
             foreach(var item in rows as System.Collections.IEnumerable??new object[0]){
                 var row=item as Map;
                 if(row==null||!row.ContainsKey("pool")||!row.ContainsKey("remaining")){warning+="不计时流量数据异常。";partial=true;continue;}
+                if(!Object.Equals(row["pool"],"ordinary")&&!Object.Equals(row["pool"],"residential")){partial=true;continue;}
                 var kind=(string)row["pool"]=="ordinary"?"普通":"家宽";
                 labels.Add(new {kind,remaining=row["remaining"]});
                 if(!row.ContainsKey("url")||String.IsNullOrWhiteSpace(row["url"] as string)){
@@ -406,11 +458,29 @@ sealed partial class ProxyApp {
         });
         if(await Cookie(origin)!=session)throw new SignedOut();
         account["balances"]=labels;
-        var old=prefs.node<nodes.Count?nodes[prefs.node]:null;
-        if(partial&&result.Count==0)return warning+"已登录，订阅暂不可用，请稍后刷新。";
-        int match=old==null?-1:result.FindIndex(p=>p["name"].Equals(old["name"])&&p["type"].Equals(old["type"]));
-        if(Engine.Active&&match<0)Engine.Stop();
-        nodes=result;prefs.node=Math.Max(0,match);
-        return warning+(partial?"部分订阅暂不可用，请稍后刷新。":nodes.Count==0?"暂无可用节点，购买并开通后将自动同步。":Engine.Active?"已同步，下次连接生效。":"订阅已同步");
+        if(partial){
+            retryAt=DateTime.UtcNow.AddMinutes(5);
+            if(nodes.Count==0&&resumeNode==null&&result.Count>0){nodes=result;prefs.node=0;verifiedTicks=DateTime.UtcNow.Ticks;}
+            return warning+"订阅暂不可用，稍后自动重试。";
+        }
+        var old=resumeNode??(prefs.node<nodes.Count?nodes[prefs.node]:null);
+        int match=old==null?-1:result.FindIndex(n=>Pool(n)==Pool(old)&&(!String.IsNullOrEmpty(Pool(old))||!Engine.Active&&resumeNode==null)&&SameEndpoint(n,old));
+        if(old==null)match=result.FindIndex(n=>NodeKey(n)==prefs.selected);
+        bool restoring=resumeNode!=null;
+        bool lost=match<0&&old!=null;
+        if(lost)match=Replacement(result,old);
+        if(Engine.Active&&lost){Engine.Stop();restoring=true;}
+        resumeNode=null;
+        reconnect=restoring&&match>=0;
+        nodes=result;
+        prefs.node=Math.Max(0,match);
+        verifiedTicks=DateTime.UtcNow.Ticks;
+        retryAt=DateTime.MaxValue;
+        try{
+            SaveNodeCache();
+            if(match>=0){prefs.selected=NodeKey(nodes[match]);Engine.Save("settings",Engine.Json(prefs));}
+        }catch(Exception ex){warning+="节点缓存未保存 · "+Issue(ex)+"。";}
+        if(lost&&match<0)return warning+"原流量池无可用节点，已断开，请重新选择。";
+        return warning+(nodes.Count==0?"暂无可用节点，购买并开通后将自动同步。":Engine.Active?"已同步，下次连接生效。":"订阅已同步");
     }
 }

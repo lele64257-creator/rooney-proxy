@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -19,6 +20,7 @@ class Preferences {
     public bool startup=false,silent=false,tun=false,ipv6=false;
     public bool updates=true,refresh=true;
     public int mode=0,node,port=7897;
+    public string selected="";
     public string[] rules=new string[0],perfect=new string[0];
     public void Validate(){
         if(port<1||port>65535||node<0||mode<0||mode>1||rules==null||rules.Length>200||perfect==null||perfect.Length>10)throw new InvalidDataException();
@@ -47,7 +49,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/0.3.9";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.10.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -129,11 +131,17 @@ static class Engine {
             var server=Field(m,"server"); int port;
             if(String.IsNullOrEmpty(server)||!Int32.TryParse(Field(m,"port"),out port)||port<1||port>65535)continue;
             var p=new Map{{"type",type},{"server",server},{"port",port},{"name",Field(m,"name")??server}};
-            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports".Split(' ')){
+            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports fingerprint".Split(' ')){
                 string v=Field(m,key);if(!String.IsNullOrEmpty(v))p[key]=v;
             }
             if(!p.ContainsKey(type=="vless"?"uuid":"password"))continue;
             p["udp"]=true;
+            if(Field(m,"skip-cert-verify")=="true")p["skip-cert-verify"]=true;
+            YamlNode alpn;
+            if(m.Children.TryGetValue(new YamlScalarNode("alpn"),out alpn)&&alpn is YamlSequenceNode){
+                var values=((YamlSequenceNode)alpn).Children.OfType<YamlScalarNode>().Select(x=>x.Value).ToArray();
+                if(values.Length>0)p["alpn"]=values;
+            }
             if(type=="vless"){
                 if((Field(m,"network")??"tcp")!="tcp")continue;
                 YamlNode reality;
@@ -153,7 +161,7 @@ static class Engine {
         return value==null?null:new JavaScriptSerializer{MaxJsonLength=8388608}.Deserialize<string[]>(value);
     }
     static Map Configuration(Preferences prefs,Map picked){
-        var proxy=new Map(picked);proxy["name"]="PROXY";
+        var proxy=new Map(picked);proxy.Remove("_pool");proxy["name"]="PROXY";
         var rules=new List<string>();var providers=new Map();
         if(prefs.mode==0){
             rules.AddRange(prefs.rules);
@@ -177,6 +185,23 @@ static class Engine {
             n=>n.Name=="RooneyProxy" && n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up);
     }
     static Process child;
+    [DllImport("kernel32.dll",SetLastError=true)]static extern IntPtr CreateJobObject(IntPtr attributes,string name);
+    [DllImport("kernel32.dll",SetLastError=true)]static extern bool SetInformationJobObject(IntPtr job,int infoClass,byte[] info,int length);
+    [DllImport("kernel32.dll",SetLastError=true)]static extern bool AssignProcessToJobObject(IntPtr job,IntPtr process);
+    [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
+    static IntPtr job;
+    // Windows closes the job handle when the client dies, which also ends the core.
+    static void BindToClient(Process process){
+        if(job==IntPtr.Zero){
+            var handle=CreateJobObject(IntPtr.Zero,null);
+            if(handle==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+            var info=new byte[144]; // x64 JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+            BitConverter.GetBytes(0x2000).CopyTo(info,16); // KILL_ON_JOB_CLOSE
+            if(!SetInformationJobObject(handle,9,info,info.Length)){var error=new System.ComponentModel.Win32Exception();CloseHandle(handle);throw error;}
+            job=handle;
+        }
+        if(!AssignProcessToJobObject(job,process.Handle))throw new System.ComponentModel.Win32Exception();
+    }
     static volatile bool closing;
     public static bool Active {get{return child!=null&&!child.HasExited;}}
     public static void Stop(bool quit=false){
@@ -219,6 +244,7 @@ static class Engine {
         try{
             if(closing)return;
             child=Process.Start(new ProcessStartInfo(exe,"-d \""+Root+"\" -f \""+config+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root,RedirectStandardOutput=true,RedirectStandardError=true});
+            BindToClient(child);
             child.OutputDataReceived+=inspect;child.ErrorDataReceived+=inspect;
             child.BeginOutputReadLine();child.BeginErrorReadLine();
             for(int i=0;i<300&&!closing&&Active;i++){

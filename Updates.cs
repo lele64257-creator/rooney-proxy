@@ -37,10 +37,12 @@ sealed partial class ProxyApp {
     }
 
     async Task<Package> QueryUpdate(string origin){
-        Package pkg;
+        Package pkg=null;
         try{pkg=new Package(await PortalRead(origin,null,"client-version"));}
         catch(PortalStatus ex){
             if(ex.Code!=404||site!=origin||account==null)throw;
+        }
+        if(pkg==null){
             // Compatibility with a portal still running the previous release.
             var session=await Cookie(origin);
             pkg=new Package(await PortalRead(origin,session,"downloads"));

@@ -1,6 +1,6 @@
-# Rooney’s Proxy · Windows x64 0.3.9
+# Rooney’s Proxy · Windows x64 3.10.0
 
-[下载安装程序](https://github.com/lele64257-creator/rooney-proxy/releases/download/v0.3.9/RooneyProxy-Setup-0.3.9.exe)
+3.10.0 为本地测试版，尚未发布。完整同步后可离线使用 24 小时，超时会断开并每五分钟重试。验证通过后只在同一流量池内自动恢复。
 
 登录后自动识别账号归属并读取订阅。主窗口内的购买和订单页使用真实结账页，付款前请核对金额。未进行 Windows 真机验收，请先在测试环境试用。
 
@@ -13,8 +13,8 @@
 5. 断开时可在「规则」页添加完整域名、域名后缀和关键字规则，策略为直连、代理或拦截。自定义规则优先，之后为常用私有 IPv4 网段、所选 [Perfect-Rules](https://github.com/n0de-sudo/Perfect-Rules) 规则集、.cn 直连，最后走代理。可选规则集由内核从上游 main 分支加载并每日刷新，部分需要 GeoSite 数据。全局模式忽略规则。
 6. 「设置」支持开机自启、静默启动、自动检查软件更新和自动更新节点。静默启动时双击托盘图标打开窗口，不自动建立连接。每次启动检查一次网站版本，无需登录。下载仍需登录。在「设置」点击「检查更新」，确认后直接下载。服务器负责校验 GitHub SHA-256，客户端核对文件大小、程序集名称和版本。安装包未签名，请核对来源。节点在启动时和每 24 小时刷新，连接中刷新下次生效。
 
-站点标识及偏好通过 Windows 当前用户 DPAPI 保存。内核启动时会在 %LOCALAPPDATA%/RooneyProxy/Data 短暂写入包含所选节点的配置，启动完成后删除，异常中止可能留下文件。卸载保留用户数据和内核，如需清除请退出并删除上述 Data 目录。
+站点标识、偏好和节点缓存通过 Windows 当前用户 DPAPI 保存，网站暂时打不开时沿用上次的节点，退出登录时清除缓存。内核启动时会在 %LOCALAPPDATA%/RooneyProxy/Data 短暂写入包含所选节点的配置，启动完成后删除，异常中止可能留下文件。卸载保留用户数据和内核，如需清除请退出并删除上述 Data 目录。
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-0.3.9.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-3.10.0.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。

@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("0.3.9.0")]
-[assembly: AssemblyInformationalVersion("0.3.9")]
+[assembly: AssemblyVersion("3.10.0.0")]
+[assembly: AssemblyInformationalVersion("3.10.0")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(){
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
@@ -29,8 +29,8 @@ sealed partial class ProxyApp:Form{
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly WebView2 web=new WebView2{Dock=DockStyle.Fill};
     readonly NotifyIcon tray=new NotifyIcon{Text="Rooney's Proxy"};
-    readonly Timer timer=new Timer{Interval=60000};
-    int minutes;bool busy,ready,previous;
+    readonly Timer timer=new Timer{Interval=1000};
+    int seconds;bool busy,ready,previous;
     string last="";
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
     public ProxyApp(){
@@ -40,10 +40,9 @@ sealed partial class ProxyApp:Form{
         }catch{prefs=new Preferences();}
         try{
             var saved=Engine.Load("account");
-            if(Sites.Contains(saved))site=saved;
-            else if(saved==null){var cache=Engine.Cache();if(cache!=null)nodes=Engine.Parse(cache[1]);}
+            if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
-        Text="Rooney's Proxy · 0.3.9";
+        Text="Rooney's Proxy · 3.10.0";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -59,10 +58,17 @@ sealed partial class ProxyApp:Form{
         Shown+=LoadUI;
         FormClosing+=(s,e)=>{timer.Stop();try{Engine.Stop(true);}catch{}tray.Dispose();};
         timer.Tick+=async(s,e)=>{
-            if(site!=null&&prefs.refresh&&minutes<1440)minutes++;
-            if(busy)return;
-            if(minutes>=1440&&site!=null&&prefs.refresh){
-                minutes=0;
+            var now=DateTime.UtcNow;
+            if(verifiedTicks!=0&&!Fresh(verifiedTicks,now.Ticks)){
+                if(Engine.Active&&prefs.node<nodes.Count){
+                    resumeNode=nodes[prefs.node];Engine.Stop();
+                }
+                verifiedTicks=0;nodes.Clear();retryAt=now;
+                Report("离线缓存已过期，等待重新验证。");
+            }
+            if(busy||site==null)return;
+            if(now>=retryAt||(prefs.refresh&&++seconds>=86100)||(Engine.Active&&verifiedTicks>0&&now.Ticks-verifiedTicks>=TimeSpan.FromMinutes(1430).Ticks&&retryAt==DateTime.MaxValue)){
+                seconds=0;retryAt=now.AddMinutes(5);
                 await Dispatch("sync","");
             }
             if(!busy&&previous!=Engine.Active)Report("内核已退出。");
@@ -83,7 +89,7 @@ sealed partial class ProxyApp:Form{
                 if(!ready||e.Source!="about:blank")return;
                 try{
                     var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
-                    if(msg[0]=="leavePortal"){leavePortal?.Invoke();return;}
+                    if(msg[0]=="leavePortal"){var leave=leavePortal;if(leave!=null)leave();return;}
                     if(busy)return;
                     await Dispatch(msg[0],msg[1]);
                 }catch{Report("操作未完成。");}
@@ -100,13 +106,17 @@ sealed partial class ProxyApp:Form{
     }
     void Report(string message){
         previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
-        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,on=Engine.Active,
+        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,resuming=resumeNode!=null,on=Engine.Active,
             nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
     }
     async Task Dispatch(string action,string value){
         if(busy)return;
-        busy=true;var status=last;
+        busy=true;var status=last;bool expired=false;
         try{
+        try{
+            if(action=="cancelResume"){
+                resumeNode=null;reconnect=false;status="已取消自动重连。";return;
+            }
             if((action=="probePort"||action=="setPort")&&!Engine.Active){
                 int port;
                 if(!Int32.TryParse(value,out port))throw new Engine.StartFailure("端口不可用。");
@@ -119,6 +129,8 @@ sealed partial class ProxyApp:Form{
                 }
             }else if(action=="save"&&!Engine.Active){
                 var next=json.Deserialize<Preferences>(value);next.Validate();
+                if(next.tun!=prefs.tun||next.mode!=prefs.mode||next.node!=prefs.node)resumeNode=null;
+                if(next.node<nodes.Count&&(next.node!=prefs.node||String.IsNullOrEmpty(next.selected)))next.selected=NodeKey(nodes[next.node]);
                 if(next.startup!=prefs.startup){
                     using(var key=Registry.CurrentUser.CreateSubKey(RunKey)){
                         if(next.startup)key.SetValue("RooneyProxy","\""+Application.ExecutablePath+"\"");
@@ -145,15 +157,26 @@ sealed partial class ProxyApp:Form{
                     if(login){nodes.Clear();prefs.node=0;}
                 }
                 Report("正在同步账号和订阅…");
-                status=await RefreshAccount(verified);minutes=0;
-            }else if(action=="connect"){
+                retryAt=DateTime.UtcNow.AddMinutes(5);
+                status=await RefreshAccount(verified);seconds=0;
+                if(!reconnect)return;
+                reconnect=false;
+                action="connect";
+            }
+            if(action=="connect"){
+                resumeNode=null;
+                if(!Fresh(verifiedTicks,DateTime.UtcNow.Ticks)&&nodes.Count>0){
+                    status="订阅未完成验证，请刷新节点。";return;
+                }
                 if(Engine.Active){Engine.Stop();status="已断开";return;}
                 if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}
                 if(prefs.tun&&!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
                     status="TUN 需要管理员权限。请退出后以管理员身份运行。";return;
                 }
                 Report("正在检查本地端口和 Mihomo 内核…");
-                await Task.Run(()=>Engine.Start(prefs,nodes[prefs.node]));
+                var picked=nodes[prefs.node];
+                await Task.Run(()=>Engine.Start(prefs,picked));
+                if(nodes.Count==0){Engine.Stop();status="订阅已过期。";return;}
                 status="内核已启动，出口可用性请自行验证。";
             }else if(action=="check"){
                 status=await DownloadUpdate();
@@ -161,7 +184,7 @@ sealed partial class ProxyApp:Form{
         }catch(Engine.StartFailure ex){
             status=ex.Message;
         }catch(SignedOut){
-            if(site!=null)await ClearAccount();
+            expired=true;
             status="登录会话未生效或已过期，请重新登录。";
         }catch(OperationCanceledException){
             status="已返回客户端。";
@@ -171,6 +194,8 @@ sealed partial class ProxyApp:Form{
                 return;
             }
             status=action=="save"?"未能保存设置，请检查用户数据目录或开机启动权限。":action=="check"?"更新未完成，请检查网络和保存目录权限。":action=="connect"?"启动失败，请检查客户端数据目录的写入权限。":action=="sync"?"订阅暂时无法刷新，请检查网络。":"操作失败，请检查网络或文件权限。";
+        }
+        if(expired&&site!=null){try{await ClearAccount();}catch{status="会话已过期，本机清理未完成。";}}
         }finally{busy=false;Report(status);}
     }
 }

@@ -72,6 +72,9 @@ assert.match(elements.main.innerHTML,/role="alert".*&lt;test&gt;.*重新同步/)
 vm.runInContext("busy=false;go(0)",native)
 assert.match(elements.main.innerHTML,/127.0.0.1:7890/)
 console.log('PASS mixed port and shop navigation')
+assert.match(vm.runInContext("usage('t',40,10)",native),/width:25%/)
+assert.match(vm.runInContext("usage('t',0,0)",native),/width:0%/)
+console.log('PASS usage card')
 
 // Exercise the same-origin session fetch without a live user or password.
 async function testSessionFetch(){
@@ -111,3 +114,9 @@ async function testSessionFetch(){
  console.log('PASS session GET, origin, 401/403/503 and interrupted response')
 }
 testSessionFetch().catch(error=>{console.error(error);process.exitCode=1})
+
+receive({data:{prefs:{node:0,mode:0},account:{balances:[]},nodes:[],busy:false,on:false,resuming:true,message:'等待验证'}})
+assert.match(elements.main.innerHTML,/取消自动重连/)
+vm.runInContext("send('cancelResume')",native)
+assert.equal(sent[0],'cancelResume')
+console.log('PASS cancel automatic reconnect')
