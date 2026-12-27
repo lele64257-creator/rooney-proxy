@@ -107,7 +107,7 @@ sealed partial class ProxyApp {
                 MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
                 pkg.Verify(path);
                 Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
-                Close();
+                quitting=true;Close();
             }
             return "安装包已保存到 "+path;
         }catch(SignedOut){return "登录已过期，请重新登录后更新。";}

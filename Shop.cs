@@ -16,8 +16,8 @@ sealed partial class ProxyApp {
     static Map ShopRequest(string origin,string session,string path,object payload){
         if(!Sites.Contains(origin)||String.IsNullOrEmpty(session))throw new SignedOut();
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
-        q.AllowAutoRedirect=false;q.KeepAlive=false;q.Timeout=30000;q.ReadWriteTimeout=30000;
-        q.UserAgent="RooneyProxy/3.11.1";q.Accept="application/json";
+        q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.12.0";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){
@@ -46,6 +46,9 @@ sealed partial class ProxyApp {
         }
     }
     sealed class ShopError:Exception{public ShopError(string text):base(text){}}
+    ShopPanel nativeShop;
+    bool shopChanged;
+    void DropShop(){if(nativeShop!=null){nativeShop.Dispose();nativeShop=null;}}
     async Task OpenShop(bool orders){
         var origin=site;
         bool left=false;
@@ -53,7 +56,12 @@ sealed partial class ProxyApp {
         string session;
         try{session=await Cookie(origin);}finally{leavePortal=null;}
         if(left||IsDisposed)return;
-        using(var panel=new ShopPanel(this,origin,session)){
+        if(nativeShop==null||nativeShop.IsDisposed||!nativeShop.Matches(origin,session)){
+            DropShop();nativeShop=new ShopPanel(this,origin,session);Controls.Add(nativeShop);
+        }
+        shopChanged=false;
+        var panel=nativeShop;
+        {
             EventHandler layout=(s,e)=>{
                 double scale=DeviceDpi/96.0*web.ZoomFactor;
                 int x=(int)Math.Round((ClientSize.Width<=900*scale?163:192)*scale);
@@ -63,20 +71,23 @@ sealed partial class ProxyApp {
             ClientSizeChanged+=layout;web.ZoomFactorChanged+=zoom;
             leavePortal=panel.CloseShop;
             try{
-                Controls.Add(panel);layout(null,EventArgs.Empty);panel.BringToFront();
+                layout(null,EventArgs.Empty);panel.Show();panel.BringToFront();
                 await panel.Run(orders);
-            }finally{ClientSizeChanged-=layout;web.ZoomFactorChanged-=zoom;leavePortal=null;}
+            }finally{panel.Hide();ClientSizeChanged-=layout;web.ZoomFactorChanged-=zoom;leavePortal=null;}
         }
     }
     sealed class ShopPanel:Panel {
         readonly ProxyApp app;
         readonly string origin,session;
-        readonly TaskCompletionSource<bool> done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         readonly FlowLayoutPanel list=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(22)};
         readonly Label status=new Label{Dock=DockStyle.Top,AutoSize=false,Height=48,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(20,0,0,0),ForeColor=Color.Firebrick,UseMnemonic=false};
         readonly FlowLayoutPanel nav=new FlowLayoutPanel{Height=68,Dock=DockStyle.Top,Padding=new Padding(20,10,0,0)};
         readonly Dictionary<string,string> names=new Dictionary<string,string>();
         bool loading,closing;
+        Map catalogCache,scheduledCache;
+        DateTime catalogAt=DateTime.MinValue;
+        public bool Matches(string host,string key){return origin==host&&session==key;}
         const string Ack="我已了解情况，代理只提供稳定干净的IP";
         public ShopPanel(ProxyApp parent,string host,string key){
             app=parent;origin=host;session=key;
@@ -85,11 +96,14 @@ sealed partial class ProxyApp {
             Controls.Add(list);Controls.Add(status);Controls.Add(nav);
             ActionButton(nav,"套餐与流量",Catalog);
             ActionButton(nav,"我的订单",()=>Orders(0));
+            ActionButton(nav,"刷新",async()=>{catalogAt=DateTime.MinValue;await Catalog();});
             list.ClientSizeChanged+=(s,e)=>{foreach(Control row in list.Controls)row.Width=Math.Max(280,list.ClientSize.Width-70);};
             Disposed+=(s,e)=>done.TrySetResult(true);
         }
         public void CloseShop(){closing=true;Hide();if(!loading)done.TrySetResult(true);}
         public async Task Run(bool orders){
+            closing=false;done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if(!orders&&catalogCache!=null)RenderCatalog(catalogCache,scheduledCache);
             await Guard(orders?(Func<Task>)(()=>Orders(0)):Catalog);
             await done.Task;
         }
@@ -111,6 +125,7 @@ sealed partial class ProxyApp {
             if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
             if(closing||IsDisposed)throw new OperationCanceledException();
             var data=await Task.Run(()=>ShopRequest(origin,session,path,body));
+            if(body!=null){app.shopChanged=true;catalogAt=DateTime.MinValue;}
             if(closing||IsDisposed)throw new OperationCanceledException();
             if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
             return data;
@@ -136,9 +151,17 @@ sealed partial class ProxyApp {
             b.Click+=async(s,e)=>await Guard(action);row.Controls.Add(b);return b;
         }
         async Task Catalog(){
-            var c=await Api("catalog");
-            var orders=await Api("orders");
-            var wait=orders["scheduled_by_pool"] as Map;
+            if(catalogCache!=null&&DateTime.UtcNow-catalogAt<TimeSpan.FromSeconds(60)){
+                RenderCatalog(catalogCache,scheduledCache);return;
+            }
+            var catalogTask=Api("catalog");var ordersTask=Api("orders");
+            await Task.WhenAll(catalogTask,ordersTask);
+            catalogCache=await catalogTask;
+            scheduledCache=(await ordersTask)["scheduled_by_pool"] as Map;
+            catalogAt=DateTime.UtcNow;
+            RenderCatalog(catalogCache,scheduledCache);
+        }
+        void RenderCatalog(Map c,Map wait){
             ClearRows();
             foreach(string pool in new[]{"ordinary","residential"}){
                 bool home=pool=="residential",available=false;

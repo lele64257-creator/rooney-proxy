@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;
 using Microsoft.Win32;
-[assembly: AssemblyVersion("3.11.1.0")]
+[assembly: AssemblyVersion("3.12.0.0")]
 class Setup {
     const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxy";
     static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RooneyProxy");
@@ -35,7 +35,7 @@ class Setup {
         }catch{MessageBox.Show("桌面快捷方式更新失败，请检查桌面文件夹权限。");}
     }
     static bool PickPath(string previous){
-        using(var box=new Form{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath),Text="安装 Rooney’s Proxy 3.11.1",ClientSize=new System.Drawing.Size(520,256),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
+        using(var box=new Form{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath),Text="安装 Rooney’s Proxy 3.12.0",ClientSize=new System.Drawing.Size(520,256),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
         using(var browse=new FolderBrowserDialog{Description="选择安装位置，将创建 RooneyProxy 子目录"}){
             var field=new TextBox{Left=18,Top=52,Width=389,Text=Root};
             var button=new Button{Left=416,Top=50,Width=85,Text="浏览…"};
@@ -76,7 +76,7 @@ class Setup {
     static readonly string[] Files={"RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt","Mihomo.zip","Mihomo-source.zip","Mihomo-LICENSE.txt"};
     [STAThread]static void Main(string[] args){
         bool remove=args.Length==1&&args[0]=="/remove";
-        string title="Rooney's Proxy 3.11.1";
+        string title="Rooney's Proxy 3.12.0";
         Application.EnableVisualStyles();
         try{
             string previous=null;
@@ -114,7 +114,7 @@ class Setup {
                 key.SetValue("InstallLocation",Root);
                 key.SetValue("DesktopShortcut",desktop?1:0);
                 key.SetValue("DisplayName","Rooney's Proxy");
-                key.SetValue("DisplayVersion","3.11.1");
+                key.SetValue("DisplayVersion","3.12.0");
                 key.SetValue("DisplayIcon",App);
                 key.SetValue("UninstallString","\""+setup+"\" /remove");
             }

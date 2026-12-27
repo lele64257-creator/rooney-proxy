@@ -130,7 +130,7 @@ sealed partial class ProxyApp {
         }finally{apiGate.Release();}
     }
     async Task ClearAccount(){
-        Engine.Stop();
+        DropShop();Engine.Stop();
         ResetLease();nodes.Clear();account=null;site=null;prefs.node=0;
         try{Engine.Save("account","");}
         finally{Engine.Save("nodecache","");}

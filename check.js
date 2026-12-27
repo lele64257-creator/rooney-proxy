@@ -126,3 +126,13 @@ assert.doesNotMatch(shopSource,/new WebView2|NavigateToString|dashboard\/(orders
 assert.doesNotMatch(require('node:fs').readFileSync('Account.cs','utf8'),/dashboard\/(orders|plans)/)
 for(const path of ['catalog','purchase','traffic/purchase','orders/report','orders/cancel'])assert.ok(shopSource.includes('"'+path+'"'))
 console.log('PASS native shop routing')
+
+// Connected users can toggle access modes through the same native dispatch as the tray.
+vm.runInContext('busy=false;on=true;toggle("tun",false)',native)
+assert.deepEqual(Array.from(sent),['tun','false'])
+vm.runInContext('busy=false;on=true;toggle("systemProxy",true)',native)
+assert.deepEqual(Array.from(sent),['systemProxy','true'])
+vm.runInContext('page=5;prefs.systemProxy=true;render()',native)
+assert.match(elements.main.innerHTML,/systemProxyToggle/)
+assert.match(elements.main.innerHTML,/连接后将浏览器/)
+console.log('PASS live native system proxy and TUN commands')

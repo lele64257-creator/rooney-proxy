@@ -18,7 +18,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 
 class Preferences {
     public bool startup=false,silent=false,tun=false,ipv6=false;
-    public bool updates=true,refresh=true;
+    public bool updates=true,refresh=true,systemProxy=true;
     public int mode=0,node,port=7897;
     public string selected="";
     public string[] rules=new string[0],perfect=new string[0];
@@ -47,9 +47,9 @@ static class Engine {
         Uri uri;
         if(!Uri.TryCreate(url,UriKind.Absolute,out uri)||uri.Scheme!="https"||uri.UserInfo!=""||uri.IsLoopback)throw new InvalidDataException();
         var q=(HttpWebRequest)WebRequest.Create(uri);
-        q.KeepAlive=false;
+        q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/3.11.1";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.12.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -167,7 +167,7 @@ static class Engine {
         rules.Add("MATCH,PROXY");
         return new Map{{"mixed-port",prefs.port},{"bind-address","127.0.0.1"},{"allow-lan",false},{"mode","rule"},{"ipv6",prefs.ipv6},
             {"proxies",new[]{proxy}},{"rule-providers",providers},{"rules",rules},
-            {"dns",new Map{{"enable",prefs.tun},{"ipv6",prefs.ipv6},{"enhanced-mode","fake-ip"},{"nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}}}},
+            {"dns",new Map{{"enable",prefs.tun},{"ipv6",prefs.ipv6},{"enhanced-mode","fake-ip"},{"proxy-server-nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}},{"nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}}}},
             {"tun",new Map{{"enable",prefs.tun},{"inet6-address",prefs.ipv6?new[]{"fdfe:dcba:9876::1/126"}:new string[0]},{"device","RooneyProxy"},{"stack","mixed"},{"auto-route",true},{"strict-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53"}}}}};
     }
     static bool AdapterUp(){
@@ -196,10 +196,26 @@ static class Engine {
     public static bool Active {get{return child!=null&&!child.HasExited;}}
     public static void Stop(bool quit=false){
         if(quit)closing=true;
+        Exception proxyError=null;
+        try{SystemProxy.Restore();}catch(Exception e){proxyError=e;}
         var p=child;
         if(p!=null&&!p.HasExited){p.Kill();p.WaitForExit(4000);}
         if(p!=null&&p.HasExited){child=null;p.Dispose();}
         File.Delete(FileAt("active.json"));
+        if(proxyError!=null)throw new StartFailure("系统代理恢复失败，请在 Windows 代理设置中检查本地代理开关。");
+    }
+    public static string Probe(int port){
+        string last="";
+        foreach(var endpoint in new[]{"https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"}){
+            try{
+                var q=(HttpWebRequest)WebRequest.Create(endpoint);
+                q.Proxy=new WebProxy("http://127.0.0.1:"+port);q.Timeout=8000;q.ReadWriteTimeout=8000;
+                q.AllowAutoRedirect=false;q.KeepAlive=false;
+                using(var response=(HttpWebResponse)q.GetResponse())if((int)response.StatusCode>=200&&(int)response.StatusCode<300)return null;
+                last="HTTP 响应异常";
+            }catch(WebException e){last=e.Status.ToString();}
+        }
+        return last;
     }
     public static void CheckPort(int port){
         if(port<1||port>65535)throw new StartFailure("端口不可用，请输入 1 到 65535 之间的整数。");
@@ -238,7 +254,7 @@ static class Engine {
             child.BeginOutputReadLine();child.BeginErrorReadLine();
             for(int i=0;i<300&&!closing&&Active;i++){
                 if(i>6&&(!prefs.tun||AdapterUp()))using(var client=new TcpClient()){
-                    try{client.Connect(IPAddress.Loopback,prefs.port);return;}catch(SocketException){}
+                    try{client.Connect(IPAddress.Loopback,prefs.port);if(prefs.systemProxy)SystemProxy.Enable(prefs.port);return;}catch(SocketException){}
                 }
                 Thread.Sleep(150);
             }

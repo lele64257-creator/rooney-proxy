@@ -12,10 +12,11 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("3.11.1.0")]
-[assembly: AssemblyInformationalVersion("3.11.1")]
+[assembly: AssemblyVersion("3.12.0.0")]
+[assembly: AssemblyInformationalVersion("3.12.0")]
 sealed partial class ProxyApp:Form{
-    [STAThread] static void Main(){
+    [STAThread] static void Main(string[] args){
+        if(SystemProxy.GuardMode(args))return;
         System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.SystemDefault;
         bool first;
         using(var mutex=new System.Threading.Mutex(true,"Local\\RooneyProxyUI",out first)){
@@ -42,7 +43,8 @@ sealed partial class ProxyApp:Form{
             var saved=Engine.Load("account");
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
-        Text="Rooney's Proxy · 3.11.1";
+        try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
+        Text="Rooney's Proxy · 3.12.0";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -50,13 +52,15 @@ sealed partial class ProxyApp:Form{
         ClientSize=new System.Drawing.Size(1080,760);
         MinimumSize=new System.Drawing.Size(820,640);
         Controls.Add(web);
-        var menu=new ContextMenuStrip();
-        menu.Items.Add("打开工作台",null,(s,e)=>Restore());
-        menu.Items.Add("退出并断开",null,(s,e)=>Close());
-        tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();tray.Visible=true;
+        SetupTray();
         if(prefs.silent&&!showOnce){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Shown+=LoadUI;
-        FormClosing+=(s,e)=>{timer.Stop();try{Engine.Stop(true);}catch{}tray.Dispose();};
+        FormClosing+=(s,e)=>{
+            if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;Hide();ShowInTaskbar=false;return;}
+            timer.Stop();connectionSerial++;
+            try{Engine.Stop(true);}catch(Exception ex){MessageBox.Show(ex.Message);}
+            tray.Visible=false;tray.Dispose();
+        };
         timer.Tick+=async(s,e)=>{
             var now=DateTime.UtcNow;
             if(verifiedTicks!=0&&!Fresh(verifiedTicks,now.Ticks)){
@@ -66,12 +70,16 @@ sealed partial class ProxyApp:Form{
                 verifiedTicks=0;nodes.Clear();retryAt=now;
                 Report("离线缓存已过期，等待重新验证。");
             }
+            if(previous&&!Engine.Active){
+                connectionSerial++;
+                try{Engine.Stop();Report("内核已退出，系统代理已释放。");}
+                catch(Exception error){Report(error.Message);}
+            }
             if(busy||site==null)return;
             if(now>=retryAt||(prefs.refresh&&++seconds>=86100)||(Engine.Active&&verifiedTicks>0&&now.Ticks-verifiedTicks>=TimeSpan.FromMinutes(1430).Ticks&&retryAt==DateTime.MaxValue)){
                 seconds=0;retryAt=now.AddMinutes(5);
                 await Dispatch("sync","");
             }
-            if(!busy&&previous!=Engine.Active)Report("内核已退出。");
         };
     }
     void Restore(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
@@ -96,16 +104,16 @@ sealed partial class ProxyApp:Form{
             };
             core.NavigationCompleted+=async(s,e)=>{
                 if(!e.IsSuccess||ready)return;
-                ready=true;timer.Start();Report("");
+                ready=true;timer.Start();Report(last);
                 if(site!=null)await Dispatch("sync","");
                 if(prefs.updates&&!IsDisposed)CheckOnce(site??Sites[0]);
             };
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html"))
             using(var reader=new StreamReader(input))core.NavigateToString(reader.ReadToEnd());
-        }catch{MessageBox.Show("请检查 Microsoft Edge WebView2 Runtime 安装。");Close();}
+        }catch{MessageBox.Show("请检查 Microsoft Edge WebView2 Runtime 安装。");quitting=true;Close();}
     }
     void Report(string message){
-        previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
+        UpdateTray();NotifyHidden(message);previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
         web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,resuming=resumeNode!=null,on=Engine.Active,
             nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
     }
@@ -114,6 +122,13 @@ sealed partial class ProxyApp:Form{
         busy=true;var status=last;bool expired=false;
         try{
         try{
+            if(action=="systemProxy"||action=="tun"){
+                status=await SetAccess(action,Boolean.Parse(value));return;
+            }
+            if(action=="testConnection"){
+                if(!Engine.Active){status="请先连接一个节点。";return;}
+                ProbeConnection(++connectionSerial);status="正在检测节点连接…";return;
+            }
             if(action=="cancelResume"){
                 resumeNode=null;reconnect=false;status="已取消自动重连。";return;
             }
@@ -153,7 +168,10 @@ sealed partial class ProxyApp:Form{
                     if(site==null&&Engine.Active){status="请先断开当前连接再登录。";return;}
                     bool login=site==null;
                     if(action=="login")verified=await OpenPortal();
-                    else if(site!=null)await OpenShop(action=="orders");
+                    else if(site!=null){
+                        await OpenShop(action=="orders");
+                        if(!shopChanged){status="";return;}
+                    }
                     else throw new SignedOut();
                     if(IsDisposed)return;
                     if(login){nodes.Clear();prefs.node=0;}
@@ -170,7 +188,7 @@ sealed partial class ProxyApp:Form{
                 if(!Fresh(verifiedTicks,DateTime.UtcNow.Ticks)&&nodes.Count>0){
                     status="订阅未完成验证，请刷新节点。";return;
                 }
-                if(Engine.Active){Engine.Stop();status="已断开";return;}
+                if(Engine.Active){connectionSerial++;Engine.Stop();status="已断开，系统代理已恢复。";return;}
                 if(prefs.node>=nodes.Count){status="请登录并刷新节点。";return;}
                 if(prefs.tun&&!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
                     status="TUN 需要管理员权限。请退出后以管理员身份运行。";return;
@@ -179,7 +197,8 @@ sealed partial class ProxyApp:Form{
                 var picked=nodes[prefs.node];
                 await Task.Run(()=>Engine.Start(prefs,picked));
                 if(nodes.Count==0){Engine.Stop();status="订阅已过期。";return;}
-                status="内核已启动，出口可用性请自行验证。";
+                status="内核已启动 · "+(prefs.tun?"TUN 已开启":SystemProxy.Enabled?"系统代理已开启":"系统代理未开启")+"，正在检测节点…";
+                ProbeConnection(++connectionSerial);
             }else if(action=="check"){
                 status=await DownloadUpdate();
             }
