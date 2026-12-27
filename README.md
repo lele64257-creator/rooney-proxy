@@ -23,4 +23,4 @@ Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-3.12.0.
 
 右下角托盘提供连接、系统代理、TUN 和节点检测。关闭窗口或最小化会隐藏到托盘，真正退出请使用托盘菜单。TUN 仍需要管理员权限，运行中切换会重启本地内核并保留所选节点。系统代理可以独立关闭。商店只缓存浏览数据，下单和付款申报均实时提交，不自动重试付款操作。
 
-已使用 .NET Framework 4.8 正式引用程序集和实际依赖以 C# 5 编译，运行了离线界面测试。此版本未进行 Windows 真机联网、TUN 和代理设置恢复验收，也尚未发布到 GitHub Release。
+已使用 .NET Framework 4.8 正式引用程序集和实际依赖以 C# 5 编译，运行了离线界面测试。此版本已发布为 [GitHub Pre-release](https://github.com/lele64257-creator/rooney-proxy/releases/tag/v3.12.0)，尚未进行 Windows 真机联网、TUN 和代理设置恢复验收。
