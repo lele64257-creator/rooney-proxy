@@ -49,7 +49,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/3.10.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.11.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -76,26 +76,6 @@ static class Engine {
         }
     }
     public class StartFailure:Exception {public StartFailure(string message):base(message){}}
-    const string CoreUrl="https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-windows-amd64-compatible-v1.19.36.zip";
-    static byte[] DownloadCore(){
-        string url=CoreUrl;
-        int limit=40000000;
-        try{return Get(url,limit,true);}
-        catch(WebException){
-            var curl=Path.Combine(Environment.SystemDirectory,"curl.exe");
-            if(!File.Exists(curl))throw;
-            var file=Path.GetTempFileName();
-            try{
-                var args="-q --fail --silent --location --proto =https --proto-redir =https --max-redirs 3 --connect-timeout 8 --max-time 100 --max-filesize "+limit+" --output \""+file+"\" "+url;
-                using(var proc=Process.Start(new ProcessStartInfo(curl,args){UseShellExecute=false,CreateNoWindow=true})){
-                    if(!proc.WaitForExit(105000)){proc.Kill();throw new WebException("timeout",WebExceptionStatus.Timeout);}
-                    if(proc.ExitCode!=0)throw new WebException("curl "+proc.ExitCode,proc.ExitCode==60?WebExceptionStatus.TrustFailure:proc.ExitCode==35?WebExceptionStatus.SecureChannelFailure:WebExceptionStatus.ConnectFailure);
-                }
-                if(new FileInfo(file).Length>limit)throw new InvalidDataException();
-                return File.ReadAllBytes(file);
-            }finally{File.Delete(file);}
-        }
-    }
     static string Hash(byte[] bytes){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
     }
@@ -103,8 +83,9 @@ static class Engine {
         string exe=FileAt("mihomo-1.19.36.exe");
         const string hash="b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b";
         if(!File.Exists(exe)||Hash(File.ReadAllBytes(exe))!=hash){
-            var offline=FileAt("mihomo-windows-amd64-compatible-v1.19.36.zip");
-            var data=File.Exists(offline)&&new FileInfo(offline).Length<=40000000?File.ReadAllBytes(offline):DownloadCore();
+            var offline=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Mihomo.zip");
+            if(!File.Exists(offline)||new FileInfo(offline).Length>40000000)throw new InvalidDataException();
+            var data=File.ReadAllBytes(offline);
             if(Hash(data)!="db4f54de11ebc2e8dcfeb1fe5bee722a4cdcafe66c5f79fc652a55ad98911609")throw new InvalidDataException();
             using(var z=new ZipArchive(new MemoryStream(data)))
             using(var input=z.GetEntry("mihomo-windows-amd64-compatible.exe").Open())
@@ -160,6 +141,15 @@ static class Engine {
         var value=Load("nodes");
         return value==null?null:new JavaScriptSerializer{MaxJsonLength=8388608}.Deserialize<string[]>(value);
     }
+    static readonly Dictionary<string,string> BuiltIn=new Dictionary<string,string>{
+        {"github","github.com github.io githubusercontent.com githubassets.com github.dev"},
+        {"google","google.com googleapis.com gstatic.com googleusercontent.com gmail.com google.co.jp google.com.hk"},
+        {"youtube","youtube.com youtu.be googlevideo.com ytimg.com youtube-nocookie.com"},
+        {"ai","openai.com chatgpt.com oaistatic.com oaiusercontent.com anthropic.com claude.ai gemini.google.com perplexity.ai"},
+        {"netflix","netflix.com nflxvideo.net nflximg.net nflxso.net nflxext.com"},
+        {"telegram","telegram.org t.me telegram.me telegra.ph telegram-cdn.org"},
+        {"ads","doubleclick.net googlesyndication.com googleadservices.com adservice.google.com adsrvr.org"}
+    };
     static Map Configuration(Preferences prefs,Map picked){
         var proxy=new Map(picked);proxy.Remove("_pool");proxy["name"]="PROXY";
         var rules=new List<string>();var providers=new Map();
@@ -169,8 +159,8 @@ static class Engine {
             if(prefs.ipv6)rules.AddRange(new[]{"IP-CIDR6,::1/128,DIRECT,no-resolve","IP-CIDR6,fc00::/7,DIRECT,no-resolve","IP-CIDR6,fe80::/10,DIRECT,no-resolve"});
             foreach(string option in prefs.perfect){
                 var pair=option.Split(',');
-                providers[pair[0]]=new {type="http",behavior="classical",format="yaml",interval=86400,path="./rules/"+pair[0]+".yaml",url="https://raw.githubusercontent.com/n0de-sudo/Perfect-Rules/main/Clash/rules/"+pair[0]+".yaml"};
-                rules.Add("RULE-SET,"+option);
+                foreach(string domain in BuiltIn[pair[0]].Split(' '))
+                    rules.Add("DOMAIN-SUFFIX,"+domain+","+pair[1]);
             }
             rules.Add("DOMAIN-SUFFIX,cn,DIRECT");
         }
@@ -225,8 +215,7 @@ static class Engine {
         if(prefs.tun && AdapterUp())throw new StartFailure("RooneyProxy 虚拟网卡仍在运行，请先退出其他代理。");
         string exe;
         try{exe=Core();}
-        catch(WebException ex){throw new StartFailure("Mihomo 下载失败 · "+ex.Status+"，请检查 GitHub 连通性和系统时间。");}
-        catch(InvalidDataException){throw new StartFailure("Mihomo 文件校验失败，已阻止启动。");}
+        catch(InvalidDataException){throw new StartFailure("内置 Mihomo 缺失或校验失败，请重新安装客户端。");}
         catch(Exception ex){throw new StartFailure("准备 Mihomo 失败 · "+ex.GetType().Name);}
         string reason=null;
         DataReceivedEventHandler inspect=(sender,e)=>{

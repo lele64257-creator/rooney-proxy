@@ -18,7 +18,7 @@ assert.match(elements.main.innerHTML,/支付宝 · ¥28.80/)
 assert.equal(run('orders.length'),1)
 console.log('PASS')
 run('on=false;go(4)')
-assert.match(elements.main.innerHTML,/Perfect-Rules/)
+assert.match(elements.main.innerHTML,/内置分流规则/)
 for(const [id,value] of Object.entries({domain:'example.org',kind:'DOMAIN-SUFFIX',policy:'DIRECT'}))elements['#'+id]={value}
 run("addRule();setPerfect('github','PROXY')")
 assert.equal(run('prefs.rules[0]'),'DOMAIN-SUFFIX,example.org,DIRECT')
