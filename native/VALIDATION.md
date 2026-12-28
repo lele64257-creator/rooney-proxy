@@ -1,7 +1,7 @@
 # Validation status
 
 - macOS Rust/Slint application and UI compilation: passed with Slint 1.19.1.
-- Rust tests: proxy restore ownership, strict traffic-pool replacement, rule/global configuration, Reality/HY2 field preservation, malformed rule rejection.
+- Rust tests (10 passing, including pinned Mihomo configuration acceptance across 16 Reality/HY2, rule/global, TUN and IPv6 fixture combinations): proxy restore ownership, strict traffic-pool replacement, rule/global configuration, Reality/HY2 field preservation, malformed rule rejection.
 - Windows target type-check of the actual DPAPI/registry/job/instance/TUN-interface modules: passed, using x86_64-pc-windows-msvc.
 - Isolated Python bridge tests: one-time exchange, PKCE mismatch, missing browser session, cross-site exchange, password-change invalidation, expiry, device secret, origin validation and authorization page secret exclusion.
 - Patch preparation and repeat application against local portal source: passed without writing portal files.

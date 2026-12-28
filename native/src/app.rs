@@ -560,7 +560,7 @@ impl App {
                 self.persist()?;
                 self.message = "混合端口已保存。".into();
             }
-            "ipv6" | "startup" | "silent" | "updates" | "refresh" => {
+            "ipv6" | "startup" | "silent" | "updates" | "refresh" | "dark" => {
                 if self.active() && a.name == "ipv6" {
                     bail!("请先断开代理")
                 }
@@ -571,6 +571,7 @@ impl App {
                     "startup" => self.prefs.startup = value,
                     "silent" => self.prefs.silent = value,
                     "updates" => self.prefs.updates = value,
+                    "dark" => self.prefs.dark = value,
                     _ => self.prefs.refresh = value,
                 };
                 if a.name == "startup" || a.name == "silent" {

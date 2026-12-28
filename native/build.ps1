@@ -1,12 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-cargo test --locked
-if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
-cargo build --release --locked
-if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
 $package=Join-Path $PSScriptRoot 'package'
 New-Item -Force -ItemType Directory $package | Out-Null
-Copy-Item target/release/rooney-proxy-native.exe "$package/RooneyProxyNative.exe"
 Copy-Item assets/Rooney.ico,assets/Slint-LICENSE.md "$package/"
 function Verified($url,$name,$sha) {
   $path=Join-Path $package $name
@@ -15,6 +10,15 @@ function Verified($url,$name,$sha) {
 }
 Verified 'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-windows-amd64-compatible-v1.19.36.zip' 'Mihomo.zip' 'db4f54de11ebc2e8dcfeb1fe5bee722a4cdcafe66c5f79fc652a55ad98911609'
 Verified 'https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.36' 'Mihomo-source.zip' 'fad45cd58fb5f1633daada332d7441a2f8235f7ae0183261ca80acadd2297f1c'
+Expand-Archive "$package/Mihomo.zip" target/core-test -Force
+$core=Join-Path $PSScriptRoot 'target/core-test/mihomo-windows-amd64-compatible.exe'
+if ((Get-FileHash $core).Hash.ToLower() -ne 'b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b') { throw 'Mihomo executable checksum mismatch' }
+$env:MIHOMO=$core
+cargo test --release --locked
+if ($LASTEXITCODE -ne 0) { throw 'Rust or Mihomo configuration tests failed' }
+cargo build --release --locked
+if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
+Copy-Item target/release/rooney-proxy-native.exe "$package/RooneyProxyNative.exe"
 Expand-Archive "$package/Mihomo-source.zip" target/core-source -Force
 Copy-Item target/core-source/mihomo-1.19.36/LICENSE "$package/Mihomo-LICENSE.txt"
 Copy-Item README.md "$package/README.txt"

@@ -57,6 +57,7 @@ fn paint(ui: &AppWindow, v: app::View) {
     ui.set_ipv6(v.prefs.ipv6);
     ui.set_startup(v.prefs.startup);
     ui.set_silent(v.prefs.silent);
+    ui.set_dark_mode(v.prefs.dark);
     ui.set_auto_update(v.prefs.updates);
     ui.set_auto_subscription(v.prefs.refresh);
     ui.set_port_text(v.prefs.port.to_string().into());
@@ -256,6 +257,8 @@ fn run() -> anyhow::Result<()> {
     platform::restore_proxy(None)?;
     let prefs = storage::load::<model::Preferences>("preferences").unwrap_or_default();
     let ui = AppWindow::new()?;
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_dark_mode(prefs.dark);
     ui.set_edit_port(prefs.port.to_string().into());
     ui.set_payment_time(
         (chrono::Utc::now() + chrono::Duration::hours(8))

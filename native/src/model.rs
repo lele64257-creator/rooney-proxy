@@ -48,6 +48,7 @@ pub struct Preferences {
     pub ipv6: bool,
     pub startup: bool,
     pub silent: bool,
+    pub dark: bool,
     pub updates: bool,
     pub refresh: bool,
     pub rules: Vec<String>,
@@ -64,6 +65,7 @@ impl Default for Preferences {
             ipv6: false,
             startup: false,
             silent: false,
+            dark: false,
             updates: true,
             refresh: true,
             rules: vec![],
@@ -436,6 +438,56 @@ proxies:
         assert_eq!(n[0].config["reality-opts"]["short-id"], "00000123");
         assert_eq!(n[1].config["password"], "0012345");
         assert_eq!(n[1].config["obfs-password"], "0005678");
+    }
+    #[test]
+    fn core_accepts_generated_configs_when_available() {
+        let Some(exe) = std::env::var_os("MIHOMO") else {
+            return;
+        };
+        let nodes = parse_nodes("proxies:\n- {name: r, type: vless, server: example.invalid, port: 443, uuid: 11111111-1111-4111-8111-111111111111, tls: true, servername: example.invalid, reality-opts: {public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, short-id: 00000123}}\n- {name: h, type: hysteria2, server: example.invalid, port: 443, password: fixture, obfs: salamander, obfs-password: fixture, sni: example.invalid, alpn: [h3], skip-cert-verify: false}\n", None).unwrap();
+        let dir = std::env::temp_dir().join(format!(
+            "rooney-native-config-test-{:016x}",
+            rand::random::<u64>()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let result = (|| -> Result<()> {
+            for node in nodes {
+                for mode in [0, 1] {
+                    for tun in [false, true] {
+                        for ipv6 in [false, true] {
+                            let prefs = Preferences {
+                                mode,
+                                tun,
+                                ipv6,
+                                ..Default::default()
+                            };
+                            let file = dir.join("fixture.json");
+                            std::fs::write(
+                                &file,
+                                serde_json::to_vec(&configuration(&prefs, &node)?)?,
+                            )?;
+                            let output = crate::platform::command(&exe)
+                                .arg("-t")
+                                .arg("-d")
+                                .arg(&dir)
+                                .arg("-f")
+                                .arg(&file)
+                                .output()?;
+                            if !output.status.success() {
+                                bail!(
+                                    "fixture config rejected: {} {}",
+                                    String::from_utf8_lossy(&output.stdout),
+                                    String::from_utf8_lossy(&output.stderr)
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })();
+        let _ = std::fs::remove_dir_all(dir);
+        result.unwrap();
     }
     #[test]
     fn rejects_rule_injection() {
