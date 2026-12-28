@@ -19,9 +19,9 @@
 
 Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-3.12.1.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
 
-## 3.12.1 本地测试版
+## 3.12.1 基础修复
 
-3.12.1 is a local test build and has not been released. External Controller, hot switching and Windows service mode are outside this change.
+3.12.1 is a test build. Release notes and installers are available through GitHub Pre-release. External Controller, hot switching and Windows service mode are outside this change.
 
 - Test HTTPS through the local proxy using Windows system curl and .NET, retaining certificate verification. Require the expected 204 response.
 - Preserve WinINet protocol-specific proxy syntax, add LAN bypass ranges and restore older saved bypass settings correctly.
