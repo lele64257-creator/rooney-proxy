@@ -62,6 +62,9 @@ sealed partial class ProxyApp {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,
                                             uint creation,uint flags,IntPtr template);
+    sealed class ZoneMarkException:IOException {
+        public ZoneMarkException():base("所选磁盘无法保存 Windows 下载来源标记，请选择本地 NTFS 目录后重试。"){}
+    }
     static void SaveInstaller(Package pkg,byte[] data,string path){
         if(data.Length!=pkg.Size)throw new InvalidDataException();
         var tmp=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid()+".part");
@@ -69,7 +72,13 @@ sealed partial class ProxyApp {
             using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write))f.Write(data,0,data.Length);
             pkg.Verify(tmp);
             using(var h=CreateFile(tmp+":Zone.Identifier",0x40000000,0,IntPtr.Zero,2,0,IntPtr.Zero)){
-                if(h.IsInvalid)throw new IOException("Internet zone");
+                if(h.IsInvalid){
+                    int error=Marshal.GetLastWin32Error();
+                    string format="";
+                    try{format=new DriveInfo(Path.GetPathRoot(path)).DriveFormat;}catch(IOException){}catch(ArgumentException){}
+                    if(error==1||error==50||format=="FAT"||format=="FAT32"||format=="exFAT")throw new ZoneMarkException();
+                    throw new IOException("Windows 下载来源标记写入失败，错误码 "+error);
+                }
                 using(var f=new FileStream(h,FileAccess.Write)){
                     var zone=System.Text.Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n");
                     f.Write(zone,0,zone.Length);
@@ -110,7 +119,8 @@ sealed partial class ProxyApp {
                 quitting=true;Close();
             }
             return "安装包已保存到 "+path;
-        }catch(SignedOut){return "登录已过期，请重新登录后更新。";}
+        }catch(ZoneMarkException ex){return ex.Message;}
+        catch(SignedOut){return "登录已过期，请重新登录后更新。";}
         catch(PortalStatus ex){return "网站更新请求失败 · "+Issue(ex);}
         catch(AggregateException ex){return "版本查询失败 · "+Issue(ex);}
         catch(WebException ex){

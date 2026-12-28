@@ -26,11 +26,19 @@ sealed partial class ProxyApp {
         tunItem.Click+=async(s,e)=>await Dispatch("tun",(!prefs.tun).ToString().ToLowerInvariant());
         menu.Items.Add(connectItem);menu.Items.Add(proxyItem);menu.Items.Add(tunItem);
         menu.Items.Add("检测节点连接",null,async(s,e)=>await Dispatch("testConnection",""));
+        menu.Items.Add("查看连接诊断",null,(s,e)=>ShowDiagnostics());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出并断开",null,(s,e)=>{quitting=true;Close();});
         menu.Opening+=(s,e)=>UpdateTray();
         tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();tray.Visible=true;
         Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized){Hide();ShowInTaskbar=false;}};
+    }
+    void ShowDiagnostics(){
+        try{
+            Engine.Note("client","Diagnostics opened; node credentials and subscription URLs are excluded");
+            var path=System.IO.Path.Combine(Engine.Root,"diagnostics.log");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});
+        }catch{Report("无法打开诊断日志，请检查当前用户数据目录。");}
     }
     void UpdateTray(){
         if(connectItem==null)return;

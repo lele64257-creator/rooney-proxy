@@ -12,9 +12,10 @@ static class SystemProxy {
     static readonly object gate=new object();
     static Process guard;
     static readonly string[] Names={"ProxyEnable","ProxyServer","ProxyOverride","AutoConfigURL","AutoDetect"};
-    const string Bypass="<local>;localhost;127.*;[::1]";
+    const string LegacyBypass="<local>;localhost;127.*;[::1]";
+    const string Bypass=LegacyBypass+";10.*;192.168.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;*.local";
     public sealed class Value {public bool present;public int kind;public object data;}
-    public sealed class Snapshot {public int owner;public long started;public int port;public Dictionary<string,Value> values;}
+    public sealed class Snapshot {public string bypass;public int owner;public long started;public int port;public Dictionary<string,Value> values;}
     [DllImport("wininet.dll",SetLastError=true)]static extern bool InternetSetOption(IntPtr h,int option,IntPtr buffer,int length);
     static string Endpoint(int port){return "http=127.0.0.1:"+port+";https=127.0.0.1:"+port;}
     static void Notify(){InternetSetOption(IntPtr.Zero,39,IntPtr.Zero,0);InternetSetOption(IntPtr.Zero,37,IntPtr.Zero,0);}
@@ -22,7 +23,7 @@ static class SystemProxy {
     static bool Owns(RegistryKey key,Snapshot saved){
         return saved!=null && Convert.ToInt32(key.GetValue("ProxyEnable",0))==1
             && Object.Equals(key.GetValue("ProxyServer"),Endpoint(saved.port))
-            && Object.Equals(key.GetValue("ProxyOverride"),Bypass)
+            && Object.Equals(key.GetValue("ProxyOverride"),saved.bypass??LegacyBypass)
             && key.GetValue("AutoConfigURL")==null && Convert.ToInt32(key.GetValue("AutoDetect",0))==0;
     }
     public static bool Enabled {
@@ -38,7 +39,7 @@ static class SystemProxy {
                     if(old.port==port)return;
                     Restore();
                 }
-                var snapshot=new Snapshot{owner=Process.GetCurrentProcess().Id,started=Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks,port=port,values=new Dictionary<string,Value>()};
+                var snapshot=new Snapshot{bypass=Bypass,owner=Process.GetCurrentProcess().Id,started=Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks,port=port,values=new Dictionary<string,Value>()};
                 foreach(var name in Names){
                     var value=key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
                     var kind=value==null?RegistryValueKind.String:key.GetValueKind(name);

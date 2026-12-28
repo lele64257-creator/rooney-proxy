@@ -74,6 +74,19 @@ class Setup {
     }
     static readonly string Link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Rooney's Proxy.lnk");
     static readonly string[] Files={"RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt","Mihomo.zip","Mihomo-source.zip","Mihomo-LICENSE.txt"};
+    static bool WaitForClientExit(){
+        var deadline=DateTime.UtcNow.AddSeconds(5);
+        do{
+            var processes=Process.GetProcessesByName("RooneyProxy");
+            bool alive=false;
+            foreach(var process in processes){
+                using(process){try{if(!process.HasExited)alive=true;}catch{alive=true;}}
+            }
+            if(!alive)return true;
+            System.Threading.Thread.Sleep(150);
+        }while(DateTime.UtcNow<deadline);
+        return false;
+    }
     [STAThread]static void Main(string[] args){
         bool remove=args.Length==1&&args[0]=="/remove";
         string title="Rooney's Proxy 3.13.0";
@@ -89,7 +102,7 @@ class Setup {
                 if(previous==null||!String.Equals(Application.ExecutablePath,Path.Combine(Root,"Setup.exe"),StringComparison.OrdinalIgnoreCase))return;
                 if(MessageBox.Show("卸载应用？保留用户数据。",title,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             }else if(!PickPath(previous))return;
-            if(Process.GetProcessesByName("RooneyProxy").Length>0){MessageBox.Show("请先从托盘退出 Rooney’s Proxy。");return;}
+            if(!WaitForClientExit()){MessageBox.Show("请先从托盘退出 Rooney’s Proxy，等待代理恢复进程结束后再安装或卸载。");return;}
             string setup=Path.Combine(Root,"Setup.exe");
             if(remove){
                 foreach(string file in Files)File.Delete(Path.Combine(Root,file));

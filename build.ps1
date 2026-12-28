@@ -13,7 +13,7 @@ Expand-Archive dist/yaml.zip dist/yaml -Force
 Copy-Item dist/yaml/lib/net47/YamlDotNet.dll,YamlDotNet-LICENSE.txt $out -Force
 $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $libs = "System.dll,System.Core.dll,System.Security.dll,System.IO.Compression.dll,System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll"
-& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs SystemProxy.cs Tray.cs Account.cs Shop.cs Updates.cs
+& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs Connectivity.cs SystemProxy.cs Tray.cs Account.cs Shop.cs Updates.cs
 if ($LASTEXITCODE -ne 0) { throw "Client build failed" }
 function Get-VerifiedAsset($url,$name,$sha) {
     Invoke-WebRequest $url -OutFile "$out/$name"

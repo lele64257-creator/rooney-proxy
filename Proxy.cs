@@ -57,10 +57,12 @@ sealed partial class ProxyApp:Form{
         SetupTray();
         if(prefs.silent&&!showOnce){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Shown+=LoadUI;
+        SystemEvents.SessionEnding+=OnSessionEnding;
+        FormClosed+=(s,e)=>SystemEvents.SessionEnding-=OnSessionEnding;
         FormClosing+=(s,e)=>{
             if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;Hide();ShowInTaskbar=false;return;}
             timer.Stop();connectionSerial++;
-            try{Engine.Stop(true);}catch(Exception ex){MessageBox.Show(ex.Message);}
+            try{Engine.Stop(true);}catch(Exception ex){Engine.Note("exit",ex.GetType().Name);}
             tray.Visible=false;tray.Dispose();
         };
         timer.Tick+=async(s,e)=>{
@@ -83,6 +85,10 @@ sealed partial class ProxyApp:Form{
                 await Dispatch("sync","");
             }
         };
+    }
+    void OnSessionEnding(object sender,SessionEndingEventArgs args){
+        quitting=true;
+        try{SystemProxy.Restore();}catch(Exception error){Engine.Note("session-ending",error.GetType().Name);}
     }
     void Restore(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
     async void LoadUI(object sender,EventArgs args){
@@ -126,6 +132,7 @@ sealed partial class ProxyApp:Form{
         busy=true;var status=last;bool expired=false;
         try{
         try{
+            if(action=="diagnostics"){ShowDiagnostics();return;}
             if(action=="systemProxy"||action=="tun"){
                 status=await SetAccess(action,Boolean.Parse(value));return;
             }

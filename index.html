@@ -60,7 +60,7 @@ if(host){
    else if(portPending){$('#portHint').textContent=notice;$('#portHint').style.color=notice.endsWith(' 可用')?'':'#d54339'}
    portPending=false
   }
-  routes=data.nodes.map(([name,type],i)=>[name.replace(/dmit/ig,'USA2'),type==='vless'?'VLESS TCP':'Hysteria 2',data.delays?.[i]])
+  routes=data.nodes.map(([name,type],i)=>[name.replace(/dmit/ig,'USA2'),({vless:'VLESS TCP',hysteria2:'Hysteria 2',hysteria:'Hysteria',vmess:'VMess',trojan:'Trojan',ss:'Shadowsocks'})[type]||String(type),data.delays?.[i]])
   render()
   if(!busy&&queuedShop){queuedShop=false;if(account&&page===2)send('shop')}
  })
@@ -113,7 +113,7 @@ function banner(){
  return `<section class="alert" role="alert"><div><b>⚠ ${retry?'同步提醒':'请注意'}</b>${safe(notice)}</div>${retry?'<button id="retrySync" onclick="send(&quot;sync&quot;)">重新同步</button>':''}<button id="dismissAlert" aria-label="关闭提示" onclick="notice=String();render()">×</button></section>`
 }
 function settings(){
- return '<section class="panel stack"><h2>本地代理</h2>'+setting('systemProxy','系统代理','连接后将浏览器等应用接入代理，断开时恢复原设置。')+'<div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 3.13.0</b><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></section>'
+ return '<section class="panel stack"><h2>本地代理</h2>'+setting('systemProxy','系统代理','连接后将浏览器等应用接入代理，断开时恢复原设置。')+'<div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 3.13.0</b><div><button id="diagnostics" onclick="send(\'diagnostics\')">连接诊断</button><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></div></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
@@ -175,7 +175,7 @@ function go(i){
 function route(i,picker=false){
  if(!routes[i])return '<button class="route" onclick="go(1)">查看节点　›</button>'
  const [name,type,ms]=routes[i]
- return '<div class="row"><button class="row route live '+(picker&&i===node?'selected':'')+'" onclick="'+(picker?'choose('+i+')':'go(1)')+'"><span class="badge">US</span><b>'+safe(name)+'<small>'+safe(type)+'</small></b><small>'+(Number.isInteger(ms)?(ms<0?'连接失败':ms+' ms'):'未测速')+'</small>'+(picker&&i===node?'✓':'›')+'</button>'+(picker?'<button class="live" aria-label="测试 '+safe(name)+' 延迟" onclick="testNodes('+i+')">测速</button>':'')+'</div>'
+ return '<div class="row"><button class="row route live '+(picker&&i===node?'selected':'')+'" onclick="'+(picker?'choose('+i+')':'go(1)')+'"><span class="badge" aria-label="节点">↗</span><b>'+safe(name)+'<small>'+safe(type)+'</small></b><small>'+(Number.isInteger(ms)?(ms<0?'连接失败':ms+' ms'):'未测速')+'</small>'+(picker&&i===node?'✓':'›')+'</button>'+(picker?'<button class="live" aria-label="测试 '+safe(name)+' 延迟" onclick="testNodes('+i+')">测速</button>':'')+'</div>'
 }
 function usage(title,total,left){return '<section class="panel"><div class="row"><b>'+title+'</b><small>剩余 / 总量</small></div><p style="margin-top:12px"><span class="price">'+left+'</span> / '+total+' GB</p><div class="track"><div style="width:'+(total?left/total*100:0)+'%"></div></div></section>'}
 const stats='<div class="cards">'+usage('普通流量',40,26.55)+usage('家宽 IP',10,8)+'</div>'
@@ -190,7 +190,7 @@ function render(){
  if(page===3)body=host?accountPage():'<section class="panel row"><h2>demo@example.com</h2><span class="tag">演示账号</span></section>'+stats+'<section class="panel stack"><h2>模拟订单</h2>'+(orders.map(s=>'<div class="order row">'+s+'</div>').join('')||'<small>暂无订单。可前往商店体验购买流程。</small>')+'<small>关闭应用后清空演示数据。</small></section>'
  if(host&&!account&&page===0&&!on)body=signIn()+body
  $('main').innerHTML='<header><h1>'+pages[page]+'</h1><span class="tag">'+(!host?'浏览器预览':!account?'未登录':on?'运行中':'未连接')+'</span></header><div class="stack">'+(resuming?'<div class="panel row" role="status">等待验证，通过后将自动重连。<button onclick="send(&quot;cancelResume&quot;)">取消自动重连</button></div>':'')+banner()+(on&&[0,1,4,5].includes(page)?'<small>可直接切换节点或模式；切换期间连接会短暂中断。</small>':'')+body+'</div>'
- if(host)document.querySelectorAll('main button,main input,main select').forEach(el=>el.disabled=(busy&&el.id!=='cancelTest')||(on&&[0,1,4,5].includes(page)&&!el.classList?.contains('live')&&el.id!=='power'&&!['checkUpdate','retrySync','dismissAlert','tunToggle','systemProxyToggle'].includes(el.id)))
+ if(host)document.querySelectorAll('main button,main input,main select').forEach(el=>el.disabled=(busy&&el.id!=='cancelTest')||(on&&[0,1,4,5].includes(page)&&!el.classList?.contains('live')&&el.id!=='power'&&!['checkUpdate','diagnostics','retrySync','dismissAlert','tunToggle','systemProxyToggle'].includes(el.id)))
 }
 function buy(i){
  const [title,gb,price]=plans[i], d=$('dialog')
