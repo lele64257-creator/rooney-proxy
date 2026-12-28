@@ -39,6 +39,7 @@ Section "客户端（必选）" Main
   File "..\package\Mihomo-source.zip"
   File "..\package\Mihomo-LICENSE.txt"
   File "..\package\Slint-LICENSE.md"
+  File "..\package\THIRD-PARTY-NOTICES.txt"
   File "..\package\LICENSE.txt"
   File "..\package\README.txt"
   WriteRegStr HKCU "Software\RooneyProxyNative" "InstallDir" "$INSTDIR"

@@ -27,7 +27,7 @@ Windows 安装 Rust stable 与 NSIS，执行 `native/build.ps1`。它运行 Rust
 
 ## 许可证
 
-项目自有源代码采用 MIT。Slint 按其 Royalty-free Desktop, Mobile, and Web Applications License 2.0 使用，原文见 `assets/Slint-LICENSE.md`；设置页包含官方 AboutSlint 署名组件。发布原生安装包的公开页面须保留下方官方署名标识。Mihomo 的 GPL 许可证和对应源码随安装包提供。
+项目自有源代码采用 MIT。安装包附带 `THIRD-PARTY-NOTICES.txt`，保留锁定依赖的许可证与版权声明；修改 Cargo.lock 后需重新生成，并由构建脚本核对。Slint 按其 Royalty-free Desktop, Mobile, and Web Applications License 2.0 使用，原文见 `assets/Slint-LICENSE.md`；设置页包含官方 AboutSlint 署名组件。发布原生安装包的公开页面须保留下方官方署名标识。Mihomo 的 GPL 许可证和对应源码随安装包提供。
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
 
