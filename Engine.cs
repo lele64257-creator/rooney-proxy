@@ -49,7 +49,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/3.12.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.13.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -108,29 +108,34 @@ static class Engine {
         yaml.Load(new StringReader(raw));
         foreach(var entry in (YamlSequenceNode)yaml.Documents[0].RootNode["proxies"]){
             var m=entry as YamlMappingNode;var type=Field(m,"type");
+            if(type=="hy2")type="hysteria2";
             if(type!="vless"&&type!="hysteria2")continue;
             var server=Field(m,"server"); int port;
             if(String.IsNullOrEmpty(server)||!Int32.TryParse(Field(m,"port"),out port)||port<1||port>65535)continue;
             var p=new Map{{"type",type},{"server",server},{"port",port},{"name",Field(m,"name")??server}};
-            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports fingerprint".Split(' ')){
+            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports fingerprint packet-encoding hop-interval".Split(' ')){
                 string v=Field(m,key);if(!String.IsNullOrEmpty(v))p[key]=v;
             }
             if(!p.ContainsKey(type=="vless"?"uuid":"password"))continue;
+            if(type=="vless"&&!p.ContainsKey("servername")&&p.ContainsKey("sni"))p["servername"]=p["sni"];
+            if(type=="hysteria2"&&!p.ContainsKey("sni")&&p.ContainsKey("servername"))p["sni"]=p["servername"];
             p["udp"]=true;
-            if(Field(m,"skip-cert-verify")=="true")p["skip-cert-verify"]=true;
+            if(String.Equals(Field(m,"skip-cert-verify"),"true",StringComparison.OrdinalIgnoreCase))p["skip-cert-verify"]=true;
             YamlNode alpn;
             if(m.Children.TryGetValue(new YamlScalarNode("alpn"),out alpn)&&alpn is YamlSequenceNode){
                 var values=((YamlSequenceNode)alpn).Children.OfType<YamlScalarNode>().Select(x=>x.Value).ToArray();
                 if(values.Length>0)p["alpn"]=values;
             }
             if(type=="vless"){
-                if((Field(m,"network")??"tcp")!="tcp")continue;
+                var network=Field(m,"network")??"tcp";
+                if(network!="tcp"&&network!="raw")continue;
+                p["network"]="tcp";
                 YamlNode reality;
                 if(m.Children.TryGetValue(new YamlScalarNode("reality-opts"),out reality)){
                     var opts=reality as YamlMappingNode;
                     p["reality-opts"]=new Dictionary<string,string>{{"public-key",Field(opts,"public-key")},{"short-id",Field(opts,"short-id")??""}};
                     p["tls"]=true;
-                }else p["tls"]=Field(m,"tls")=="true";
+                }else p["tls"]=String.Equals(Field(m,"tls"),"true",StringComparison.OrdinalIgnoreCase);
             }
             list.Add(p);if(list.Count>256)throw new InvalidDataException();
         }
@@ -216,6 +221,63 @@ static class Engine {
             }catch(WebException e){last=e.Status.ToString();}
         }
         return last;
+    }
+    // A separate loopback-only controller tests complete proxy handshakes without
+    // changing the running connection, Windows proxy, DNS or TUN routes.
+    public static void TestDelays(List<Map> nodes,Action<int,int> result,Func<bool> cancelled){
+        Directory.CreateDirectory(Root);
+        var dir=Path.Combine(Root,"probe-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Process probe=null;
+        try{
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+            var secret=Guid.NewGuid().ToString("N");
+            var proxies=nodes.Select((node,i)=>{var copy=new Map(node);copy.Remove("_pool");copy["name"]="probe-"+i;return copy;}).ToArray();
+            var config=new Map{{"mixed-port",0},{"allow-lan",false},{"ipv6",false},{"mode","rule"},
+                {"external-controller","127.0.0.1:"+port},{"secret",secret},{"proxies",proxies},
+                {"rules",new[]{"MATCH,DIRECT"}},{"tun",new Map{{"enable",false}}},{"dns",new Map{{"enable",false}}}};
+            var file=Path.Combine(dir,"config.json");
+            File.WriteAllText(file,Json(config),new UTF8Encoding(false));
+            var exe=Core();
+            if(closing)return;
+            probe=Process.Start(new ProcessStartInfo(exe,"-d \""+dir+"\" -f \""+file+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=dir});
+            BindToClient(probe);
+            bool ready=false;
+            for(int i=0;i<100&&!closing&&!probe.HasExited;i++){
+                try{Controller(port,secret,"/version",1000);ready=true;break;}catch(WebException){}
+                Thread.Sleep(100);
+            }
+            if(!ready)throw new StartFailure("测速内核启动失败，请检查内置 Mihomo 或重试。");
+            File.Delete(file);
+            // Limit concurrency so a large subscription cannot flood the network.
+            for(int offset=0;offset<nodes.Count&&!closing&&!cancelled();offset+=4){
+                var tasks=new List<System.Threading.Tasks.Task>();
+                for(int j=offset;j<Math.Min(offset+4,nodes.Count);j++){
+                    int index=j;
+                    tasks.Add(System.Threading.Tasks.Task.Run(()=>{
+                        int delay=-1;
+                        try{
+                            var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500);
+                            var data=new JavaScriptSerializer().Deserialize<Map>(body);
+                            delay=Convert.ToInt32(data["delay"]);
+                            if(delay<0)delay=-1;
+                        }catch(WebException){}catch(InvalidOperationException){}catch(ArgumentException){}
+                        if(!closing)result(index,delay);
+                    }));
+                }
+                System.Threading.Tasks.Task.WaitAll(tasks.ToArray());
+            }
+        }finally{
+            if(probe!=null){try{if(!probe.HasExited){probe.Kill();probe.WaitForExit(4000);}}finally{probe.Dispose();}}
+            try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    static string Controller(int port,string secret,string path,int timeout){
+        var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+path);
+        request.Proxy=null;request.Headers["Authorization"]="Bearer "+secret;
+        request.Timeout=timeout;request.ReadWriteTimeout=timeout;request.AllowAutoRedirect=false;request.KeepAlive=false;
+        using(var response=request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))return reader.ReadToEnd();
     }
     public static void CheckPort(int port){
         if(port<1||port>65535)throw new StartFailure("端口不可用，请输入 1 到 65535 之间的整数。");

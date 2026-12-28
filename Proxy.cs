@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("3.12.0.0")]
-[assembly: AssemblyInformationalVersion("3.12.0")]
+[assembly: AssemblyVersion("3.13.0.0")]
+[assembly: AssemblyInformationalVersion("3.13.0")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -27,11 +27,13 @@ sealed partial class ProxyApp:Form{
     readonly bool showOnce=Environment.GetCommandLineArgs().Skip(1).Contains("--show");
     Preferences prefs=new Preferences();
     List<Map> nodes=new List<Map>();
+    readonly Dictionary<Map,int> delays=new Dictionary<Map,int>();
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly WebView2 web=new WebView2{Dock=DockStyle.Fill};
     readonly NotifyIcon tray=new NotifyIcon{Text="Rooney's Proxy"};
     readonly Timer timer=new Timer{Interval=1000};
-    int seconds;bool busy,ready,previous;
+    int seconds;bool busy,ready,previous,testing;
+    volatile bool cancelTesting;
     string last="";
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
     public ProxyApp(){
@@ -44,7 +46,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 3.12.0";
+        Text="Rooney's Proxy · 3.13.0";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -98,6 +100,7 @@ sealed partial class ProxyApp:Form{
                 try{
                     var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
                     if(msg[0]=="leavePortal"){var leave=leavePortal;if(leave!=null)leave();return;}
+                    if(msg[0]=="cancelTest"){cancelTesting=true;return;}
                     if(busy)return;
                     await Dispatch(msg[0],msg[1]);
                 }catch{Report("操作未完成。");}
@@ -113,8 +116,9 @@ sealed partial class ProxyApp:Form{
         }catch{MessageBox.Show("请检查 Microsoft Edge WebView2 Runtime 安装。");quitting=true;Close();}
     }
     void Report(string message){
+        foreach(var stale in delays.Keys.Where(p=>!nodes.Contains(p)).ToArray())delays.Remove(stale);
         UpdateTray();NotifyHidden(message);previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
-        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,message,account,resuming=resumeNode!=null,on=Engine.Active,
+        web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,testing,message,account,delays=nodes.Select(p=>delays.ContainsKey(p)?(int?)delays[p]:null).ToArray(),resuming=resumeNode!=null,on=Engine.Active,
             nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
     }
     async Task Dispatch(string action,string value){
@@ -124,6 +128,58 @@ sealed partial class ProxyApp:Form{
         try{
             if(action=="systemProxy"||action=="tun"){
                 status=await SetAccess(action,Boolean.Parse(value));return;
+            }
+            if(action=="testNodes"){
+                if(!Fresh(verifiedTicks,DateTime.UtcNow.Ticks)||nodes.Count==0){status="请登录并刷新节点。";return;}
+                int index;
+                var snapshot=nodes.ToList();
+                if(value!="all"){
+                    if(!Int32.TryParse(value,out index)||index<0||index>=nodes.Count)throw new Engine.StartFailure("节点不可用，请刷新节点。");
+                    snapshot=new List<Map>{nodes[index]};
+                }
+                foreach(var item in snapshot)delays.Remove(item);
+                cancelTesting=false;testing=true;
+                Report("正在测试 HTTPS 连接延迟…");
+                int completed=0;
+                try{await Task.Run(()=>Engine.TestDelays(snapshot,(i,ms)=>{
+                    if(IsDisposed||Disposing)return;
+                    try{BeginInvoke(new Action(()=>{
+                        if(IsDisposed)return;
+                        if(nodes.Contains(snapshot[i]))delays[snapshot[i]]=ms;
+                        completed++;Report("正在测速 · "+completed+" / "+snapshot.Count);
+                    }));}catch(InvalidOperationException){}
+                },()=>cancelTesting));}finally{testing=false;}
+                status=cancelTesting?"已停止测速，保留已完成结果。":"测速完成 · HTTPS 请求经各节点代理，失败表示超时或连接不可用。";return;
+            }
+            if(action=="selectNode"||action=="setMode"){
+                int choice;
+                if(!Int32.TryParse(value,out choice)||(action=="selectNode"?(choice<0||choice>=nodes.Count):(choice<0||choice>1)))
+                    throw new Engine.StartFailure("选择无效，请刷新节点后重试。");
+                if((action=="selectNode"||Engine.Active)&&!Fresh(verifiedTicks,DateTime.UtcNow.Ticks))throw new Engine.StartFailure("订阅未完成验证，请刷新节点。");
+                var next=json.Deserialize<Preferences>(Engine.Json(prefs));
+                if(action=="selectNode"){next.node=choice;next.selected=NodeKey(nodes[choice]);}else next.mode=choice;
+                var old=prefs;var oldNode=old.node<nodes.Count?nodes[old.node]:null;bool active=Engine.Active;
+                Exception switchError=null;
+                if(active){
+                    connectionSerial++;Report("正在切换代理配置…");
+                    var picked=nodes[next.node];
+                    try{Engine.Stop();await Task.Run(()=>Engine.Start(next,picked));}
+                    catch(Exception error){switchError=error;}
+                }
+                if(active&&!Fresh(verifiedTicks,DateTime.UtcNow.Ticks)){Engine.Stop();throw new Engine.StartFailure("订阅已过期，请刷新节点。");}
+                if(switchError==null){
+                    try{Engine.Save("settings",Engine.Json(next));prefs=next;}
+                    catch(Exception error){switchError=error;}
+                }
+                if(switchError!=null){
+                    if(active){
+                        try{Engine.Stop();await Task.Run(()=>Engine.Start(old,oldNode));ProbeConnection(++connectionSerial);}
+                        catch{throw new Engine.StartFailure("切换失败，原节点恢复失败，请重新连接。");}
+                    }
+                    throw new Engine.StartFailure(active?"切换失败，已恢复原节点。":"选择保存失败，请重试。");
+                }
+                if(active)ProbeConnection(++connectionSerial);
+                status=active?"代理已切换，正在验证连接…":"选择已保存。";return;
             }
             if(action=="testConnection"){
                 if(!Engine.Active){status="请先连接一个节点。";return;}
