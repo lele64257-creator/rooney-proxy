@@ -31,6 +31,29 @@ class Preferences {
 
 static class Engine {
     public static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RooneyProxy","Data");
+    static readonly object logGate=new object();
+    static volatile string lastCoreIssue="";
+    static int startupId;
+    public static void Note(string stage,string message){
+        try{
+            lock(logGate){
+                Directory.CreateDirectory(Root);
+                var file=FileAt("diagnostics.log");
+                if(File.Exists(file)&&new FileInfo(file).Length>65536)File.WriteAllText(file,"");
+                File.AppendAllText(file,DateTime.UtcNow.ToString("O")+" "+stage+" "+message+Environment.NewLine);
+            }
+        }catch{}
+    }
+    static string CoreIssue(string line){
+        if(line.Contains("address already in use")||line.Contains("only one usage"))return "本地端口被占用";
+        if(line.Contains("wintun")||line.Contains("start tun")||line.Contains("create tun"))return "TUN 网卡或权限错误";
+        if(line.Contains("x509")||line.Contains("certificate")||line.Contains("handshake"))return "握手或证书错误";
+        if(line.Contains("authentication")||line.Contains("invalid user"))return "节点认证错误";
+        if(line.Contains("timeout")||line.Contains("deadline exceeded"))return "节点连接或 DNS 超时";
+        if(line.Contains("resolve")||line.Contains("dns"))return "DNS 解析异常";
+        if(line.Contains("parse config")||line.Contains("configuration"))return "配置解析异常";
+        return "内核报告连接错误";
+    }
     static string FileAt(string name){return Path.Combine(Root,name);}
     public static string Json(object o){return new JavaScriptSerializer{MaxJsonLength=8388608}.Serialize(o);}
     public static void Save(string name,string data){
@@ -49,7 +72,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/3.12.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/3.12.1";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -87,9 +110,11 @@ static class Engine {
             if(!File.Exists(offline)||new FileInfo(offline).Length>40000000)throw new InvalidDataException();
             var data=File.ReadAllBytes(offline);
             if(Hash(data)!="db4f54de11ebc2e8dcfeb1fe5bee722a4cdcafe66c5f79fc652a55ad98911609")throw new InvalidDataException();
-            using(var z=new ZipArchive(new MemoryStream(data)))
-            using(var input=z.GetEntry("mihomo-windows-amd64-compatible.exe").Open())
-            using(var output=File.Create(exe+".tmp"))input.CopyTo(output);
+            using(var z=new ZipArchive(new MemoryStream(data))){
+                var entry=z.GetEntry("mihomo-windows-amd64-compatible.exe");
+                if(entry==null)throw new InvalidDataException();
+                using(var input=entry.Open())using(var output=File.Create(exe+".tmp"))input.CopyTo(output);
+            }
             if(Hash(File.ReadAllBytes(exe+".tmp"))!=hash)throw new InvalidDataException();
             if(File.Exists(exe))File.Replace(exe+".tmp",exe,null);
             else File.Move(exe+".tmp",exe);
@@ -112,26 +137,34 @@ static class Engine {
             var server=Field(m,"server"); int port;
             if(String.IsNullOrEmpty(server)||!Int32.TryParse(Field(m,"port"),out port)||port<1||port>65535)continue;
             var p=new Map{{"type",type},{"server",server},{"port",port},{"name",Field(m,"name")??server}};
-            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports fingerprint".Split(' ')){
+            foreach(var key in "uuid password flow encryption network servername sni client-fingerprint obfs obfs-password up down ports fingerprint packet-encoding hop-interval name-cert-verify".Split(' ')){
                 string v=Field(m,key);if(!String.IsNullOrEmpty(v))p[key]=v;
             }
             if(!p.ContainsKey(type=="vless"?"uuid":"password"))continue;
             p["udp"]=true;
-            if(Field(m,"skip-cert-verify")=="true")p["skip-cert-verify"]=true;
+            bool skip;
+            if(Boolean.TryParse(Field(m,"skip-cert-verify"),out skip))p["skip-cert-verify"]=skip;
             YamlNode alpn;
             if(m.Children.TryGetValue(new YamlScalarNode("alpn"),out alpn)&&alpn is YamlSequenceNode){
                 var values=((YamlSequenceNode)alpn).Children.OfType<YamlScalarNode>().Select(x=>x.Value).ToArray();
                 if(values.Length>0)p["alpn"]=values;
             }
             if(type=="vless"){
-                if((Field(m,"network")??"tcp")!="tcp")continue;
+                var network=Field(m,"network")??"tcp";
+                if(network=="raw")network="tcp";
+                if(network!="tcp")continue;
+                p["network"]=network;
+                if(!p.ContainsKey("servername")&&p.ContainsKey("sni"))p["servername"]=p["sni"];
                 YamlNode reality;
                 if(m.Children.TryGetValue(new YamlScalarNode("reality-opts"),out reality)){
                     var opts=reality as YamlMappingNode;
-                    p["reality-opts"]=new Dictionary<string,string>{{"public-key",Field(opts,"public-key")},{"short-id",Field(opts,"short-id")??""}};
+                    var publicKey=Field(opts,"public-key");
+                    if(String.IsNullOrWhiteSpace(publicKey))throw new InvalidDataException("Reality public key missing");
+                    p["reality-opts"]=new Dictionary<string,string>{{"public-key",publicKey},{"short-id",Field(opts,"short-id")??""}};
                     p["tls"]=true;
                 }else p["tls"]=Field(m,"tls")=="true";
             }
+            if(type=="hysteria2"&&!p.ContainsKey("sni")&&p.ContainsKey("servername"))p["sni"]=p["servername"];
             list.Add(p);if(list.Count>256)throw new InvalidDataException();
         }
         if(list.Count==0)throw new InvalidDataException();
@@ -196,6 +229,7 @@ static class Engine {
     public static bool Active {get{return child!=null&&!child.HasExited;}}
     public static void Stop(bool quit=false){
         if(quit)closing=true;
+        Interlocked.Increment(ref startupId);
         Exception proxyError=null;
         try{SystemProxy.Restore();}catch(Exception e){proxyError=e;}
         var p=child;
@@ -205,17 +239,9 @@ static class Engine {
         if(proxyError!=null)throw new StartFailure("系统代理恢复失败，请在 Windows 代理设置中检查本地代理开关。");
     }
     public static string Probe(int port){
-        string last="";
-        foreach(var endpoint in new[]{"https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"}){
-            try{
-                var q=(HttpWebRequest)WebRequest.Create(endpoint);
-                q.Proxy=new WebProxy("http://127.0.0.1:"+port);q.Timeout=8000;q.ReadWriteTimeout=8000;
-                q.AllowAutoRedirect=false;q.KeepAlive=false;
-                using(var response=(HttpWebResponse)q.GetResponse())if((int)response.StatusCode>=200&&(int)response.StatusCode<300)return null;
-                last="HTTP 响应异常";
-            }catch(WebException e){last=e.Status.ToString();}
-        }
-        return last;
+        var result=Connectivity.Probe(port);
+        var issue=lastCoreIssue;
+        return result==null?null:result+(String.IsNullOrEmpty(issue)?"":"；内核："+issue);
     }
     public static void CheckPort(int port){
         if(port<1||port>65535)throw new StartFailure("端口不可用，请输入 1 到 65535 之间的整数。");
@@ -223,6 +249,25 @@ static class Engine {
         try{probe.ExclusiveAddressUse=true;probe.Start();}catch(SocketException ex){
             throw new StartFailure("端口 "+port+(ex.SocketErrorCode==SocketError.AddressAlreadyInUse?" 已被占用":" 不可用 · "+ex.SocketErrorCode)+"，请在设置中修改混合端口。");
         }finally{probe.Stop();}
+    }
+    static void ValidateCore(string exe,string config){
+        using(var process=Process.Start(new ProcessStartInfo(exe,"-t -d \""+Root+"\" -f \""+config+"\""){
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root,RedirectStandardOutput=true,RedirectStandardError=true})){
+            if(process==null)throw new StartFailure("内核配置检查未启动。");
+            try{
+                BindToClient(process);
+                var output=process.StandardOutput.ReadToEndAsync();var error=process.StandardError.ReadToEndAsync();
+                if(!process.WaitForExit(12000))throw new StartFailure("内核配置检查超时，请检查数据目录和安全软件。");
+                if(!System.Threading.Tasks.Task.WaitAll(new System.Threading.Tasks.Task[]{output,error},1500))
+                    throw new StartFailure("内核配置检查输出超时。");
+                if(process.ExitCode!=0){
+                    var issue=CoreIssue((output.Result+error.Result).ToLowerInvariant());
+                    Note("configuration",issue);
+                    throw new StartFailure("Mihomo 拒绝了当前配置 · "+issue+"。请重新同步节点，并查看诊断日志。");
+                }
+                Note("configuration","Mihomo config test passed");
+            }finally{if(!process.HasExited){process.Kill();process.WaitForExit(1500);}}
+        }
     }
     public static void Start(Preferences prefs,Map proxy){
         prefs.Validate();
@@ -234,10 +279,13 @@ static class Engine {
         catch(InvalidDataException){throw new StartFailure("内置 Mihomo 缺失或校验失败，请重新安装客户端。");}
         catch(Exception ex){throw new StartFailure("准备 Mihomo 失败 · "+ex.GetType().Name);}
         string reason=null;
+        lastCoreIssue="";
+        int serial=Interlocked.Increment(ref startupId);
         DataReceivedEventHandler inspect=(sender,e)=>{
-            if(e.Data==null)return;
+            if(e.Data==null||serial!=startupId)return;
             var line=e.Data.ToLowerInvariant();
             if(!line.Contains("error")&&!line.Contains("fatal")&&!line.Contains("fail")&&!line.Contains("denied")&&!line.Contains("in use"))return;
+            lastCoreIssue=CoreIssue(line);Note("core",lastCoreIssue);
             if(line.Contains("address already in use")||line.Contains("only one usage"))reason="端口 "+prefs.port+" 被占用，请修改混合端口。";
             else if(line.Contains("wintun")||line.Contains("start tun")||line.Contains("create tun"))reason="TUN 网卡创建失败，请检查驱动和管理员权限。";
             else if(line.Contains("rule-provider")||line.Contains("rule set")||line.Contains("rule-set"))reason="规则集加载失败，请检查规则下载或停用对应规则组。";
@@ -248,13 +296,15 @@ static class Engine {
         File.WriteAllText(config,Json(Configuration(prefs,proxy)),new UTF8Encoding(false));
         try{
             if(closing)return;
+            ValidateCore(exe,config);
+            if(closing)return;
             child=Process.Start(new ProcessStartInfo(exe,"-d \""+Root+"\" -f \""+config+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root,RedirectStandardOutput=true,RedirectStandardError=true});
             BindToClient(child);
             child.OutputDataReceived+=inspect;child.ErrorDataReceived+=inspect;
             child.BeginOutputReadLine();child.BeginErrorReadLine();
             for(int i=0;i<300&&!closing&&Active;i++){
                 if(i>6&&(!prefs.tun||AdapterUp()))using(var client=new TcpClient()){
-                    try{client.Connect(IPAddress.Loopback,prefs.port);if(prefs.systemProxy)SystemProxy.Enable(prefs.port);return;}catch(SocketException){}
+                    try{client.Connect(IPAddress.Loopback,prefs.port);if(prefs.systemProxy)SystemProxy.Enable(prefs.port);Note("startup",prefs.tun?"core and TUN ready":"core listener ready");return;}catch(SocketException){}
                 }
                 Thread.Sleep(150);
             }

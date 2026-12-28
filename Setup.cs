@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;
 using Microsoft.Win32;
-[assembly: AssemblyVersion("3.12.0.0")]
+[assembly: AssemblyVersion("3.12.1.0")]
 class Setup {
     const string Key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxy";
     static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RooneyProxy");
@@ -35,7 +35,7 @@ class Setup {
         }catch{MessageBox.Show("桌面快捷方式更新失败，请检查桌面文件夹权限。");}
     }
     static bool PickPath(string previous){
-        using(var box=new Form{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath),Text="安装 Rooney’s Proxy 3.12.0",ClientSize=new System.Drawing.Size(520,256),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
+        using(var box=new Form{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath),Text="安装 Rooney’s Proxy 3.12.1",ClientSize=new System.Drawing.Size(520,256),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
         using(var browse=new FolderBrowserDialog{Description="选择安装位置，将创建 RooneyProxy 子目录"}){
             var field=new TextBox{Left=18,Top=52,Width=389,Text=Root};
             var button=new Button{Left=416,Top=50,Width=85,Text="浏览…"};
@@ -74,9 +74,22 @@ class Setup {
     }
     static readonly string Link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Rooney's Proxy.lnk");
     static readonly string[] Files={"RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt","Mihomo.zip","Mihomo-source.zip","Mihomo-LICENSE.txt"};
+    static bool WaitForClientExit(){
+        var deadline=DateTime.UtcNow.AddSeconds(5);
+        do{
+            var processes=Process.GetProcessesByName("RooneyProxy");
+            bool alive=false;
+            foreach(var process in processes){
+                using(process){try{if(!process.HasExited)alive=true;}catch{alive=true;}}
+            }
+            if(!alive)return true;
+            System.Threading.Thread.Sleep(150);
+        }while(DateTime.UtcNow<deadline);
+        return false;
+    }
     [STAThread]static void Main(string[] args){
         bool remove=args.Length==1&&args[0]=="/remove";
-        string title="Rooney's Proxy 3.12.0";
+        string title="Rooney's Proxy 3.12.1";
         Application.EnableVisualStyles();
         try{
             string previous=null;
@@ -89,7 +102,7 @@ class Setup {
                 if(previous==null||!String.Equals(Application.ExecutablePath,Path.Combine(Root,"Setup.exe"),StringComparison.OrdinalIgnoreCase))return;
                 if(MessageBox.Show("卸载应用？保留用户数据。",title,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
             }else if(!PickPath(previous))return;
-            if(Process.GetProcessesByName("RooneyProxy").Length>0){MessageBox.Show("请先从托盘退出 Rooney’s Proxy。");return;}
+            if(!WaitForClientExit()){MessageBox.Show("请先从托盘退出 Rooney’s Proxy，等待代理恢复进程结束后再安装或卸载。");return;}
             string setup=Path.Combine(Root,"Setup.exe");
             if(remove){
                 foreach(string file in Files)File.Delete(Path.Combine(Root,file));
@@ -114,7 +127,7 @@ class Setup {
                 key.SetValue("InstallLocation",Root);
                 key.SetValue("DesktopShortcut",desktop?1:0);
                 key.SetValue("DisplayName","Rooney's Proxy");
-                key.SetValue("DisplayVersion","3.12.0");
+                key.SetValue("DisplayVersion","3.12.1");
                 key.SetValue("DisplayIcon",App);
                 key.SetValue("UninstallString","\""+setup+"\" /remove");
             }

@@ -17,7 +17,7 @@ sealed partial class ProxyApp {
         if(!Sites.Contains(origin)||String.IsNullOrEmpty(session))throw new SignedOut();
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
         q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
-        q.UserAgent="RooneyProxy/3.12.0";q.Accept="application/json";
+        q.UserAgent="RooneyProxy/3.12.1";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){

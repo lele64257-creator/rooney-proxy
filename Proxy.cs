@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("3.12.0.0")]
-[assembly: AssemblyInformationalVersion("3.12.0")]
+[assembly: AssemblyVersion("3.12.1.0")]
+[assembly: AssemblyInformationalVersion("3.12.1")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -44,7 +44,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 3.12.0";
+        Text="Rooney's Proxy · 3.12.1";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -55,10 +55,12 @@ sealed partial class ProxyApp:Form{
         SetupTray();
         if(prefs.silent&&!showOnce){WindowState=FormWindowState.Minimized;ShowInTaskbar=false;}
         Shown+=LoadUI;
+        SystemEvents.SessionEnding+=OnSessionEnding;
+        FormClosed+=(s,e)=>SystemEvents.SessionEnding-=OnSessionEnding;
         FormClosing+=(s,e)=>{
             if(e.CloseReason==CloseReason.UserClosing&&!quitting){e.Cancel=true;Hide();ShowInTaskbar=false;return;}
             timer.Stop();connectionSerial++;
-            try{Engine.Stop(true);}catch(Exception ex){MessageBox.Show(ex.Message);}
+            try{Engine.Stop(true);}catch(Exception ex){Engine.Note("exit",ex.GetType().Name);}
             tray.Visible=false;tray.Dispose();
         };
         timer.Tick+=async(s,e)=>{
@@ -81,6 +83,10 @@ sealed partial class ProxyApp:Form{
                 await Dispatch("sync","");
             }
         };
+    }
+    void OnSessionEnding(object sender,SessionEndingEventArgs args){
+        quitting=true;
+        try{SystemProxy.Restore();}catch(Exception error){Engine.Note("session-ending",error.GetType().Name);}
     }
     void Restore(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
     async void LoadUI(object sender,EventArgs args){
@@ -122,6 +128,7 @@ sealed partial class ProxyApp:Form{
         busy=true;var status=last;bool expired=false;
         try{
         try{
+            if(action=="diagnostics"){ShowDiagnostics();return;}
             if(action=="systemProxy"||action=="tun"){
                 status=await SetAccess(action,Boolean.Parse(value));return;
             }
