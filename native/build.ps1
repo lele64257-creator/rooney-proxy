@@ -2,7 +2,10 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $package=Join-Path $PSScriptRoot 'package'
 New-Item -Force -ItemType Directory $package | Out-Null
-$lockHash=(Get-FileHash Cargo.lock).Hash.ToLower()
+$lockText=[System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Cargo.lock')).Replace("`r`n", "`n")
+$hasher=[System.Security.Cryptography.SHA256]::Create()
+try { $lockHash=([System.BitConverter]::ToString($hasher.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($lockText)))).Replace('-', '').ToLower() }
+finally { $hasher.Dispose() }
 if (!(Select-String -Path assets/THIRD-PARTY-NOTICES.txt -SimpleMatch "Cargo.lock SHA256: $lockHash")) { throw 'Regenerate third-party notices for this Cargo.lock first' }
 Copy-Item assets/Rooney.ico,assets/Slint-LICENSE.md,assets/THIRD-PARTY-NOTICES.txt "$package/"
 function Verified($url,$name,$sha) {

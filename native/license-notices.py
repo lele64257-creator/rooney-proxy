@@ -19,7 +19,7 @@ while todo:
     todo.extend(d['pkg'] for d in nodes[ident]['deps'])
 packages = [p for p in metadata['packages'] if p['id'] in seen and p['source']]
 apache = next(Path(p['manifest_path']).parent/'LICENSE-APACHE' for p in packages if (Path(p['manifest_path']).parent/'LICENSE-APACHE').is_file())
-chunks = ["Rooney's Proxy Native: third-party notices\nCargo.lock SHA256: " + hashlib.sha256((root/'Cargo.lock').read_bytes()).hexdigest() + '\n\nSlint is used under its Royalty-free license 2.0. See Slint-LICENSE.md and the in-app AboutSlint attribution.\nMihomo license and corresponding source are provided separately.\nThis inventory also includes build-time and optional dependency packages.\n']
+chunks = ["Rooney's Proxy Native: third-party notices\nCargo.lock SHA256: " + hashlib.sha256((root/'Cargo.lock').read_bytes().replace(b'\r\n', b'\n')).hexdigest() + '\n\nSlint is used under its Royalty-free license 2.0. See Slint-LICENSE.md and the in-app AboutSlint attribution.\nMihomo license and corresponding source are provided separately.\nThis inventory also includes build-time and optional dependency packages.\n']
 for p in sorted(packages, key=lambda p: (p['name'], p['version'])):
     folder = Path(p['manifest_path']).parent
     files = sorted(f for f in folder.iterdir() if f.is_file() and f.name.lower().startswith(('license', 'copying', 'notice')))
