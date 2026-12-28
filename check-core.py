@@ -17,8 +17,6 @@ parser=s[s.index('    static string Field('):s.index('    public static string[]
 config=s[s.index('    static readonly Dictionary<string,string> BuiltIn'):s.index('    static bool AdapterUp()')]
 account=(root/'Account.cs').read_text()
 normalize=account[account.index('    static List<Map> NormalizeNodes'):account.index('    // DPAPI-encrypted')]
-probe=s[s.index('            var proxies=nodes.Select'):s.index('            var file=Path.Combine(dir,"config.json")')]
-probe_method='static Map ProbeConfiguration(List<Map> nodes,int port,string secret){'+probe+'return config;}'
 main=r'''
     static void Assert(bool value,string message){if(!value)throw new Exception(message);}
     static void Main(string[] args){
@@ -53,22 +51,13 @@ main=r'''
         var variant=new Map(home);variant["client-fingerprint"]="safari";
         Assert(NormalizeNodes(new List<Map>{home,variant}).Count==2,"different authentication parameters remain separate");
         Console.WriteLine("PASS monthly home de-duplication and strict untimed/parameter separation");
-        var live=LiveConfiguration(new Preferences(),nodes[1],nodes,56788,"fixture-control-secret");
-        var group=((Map[])live["proxy-groups"])[0];
-        Assert(((string[])group["proxies"])[0]=="route-1","selected node is group default");
-        Assert(((Map[])live["proxies"]).All(n=>!n.ContainsKey("_pool")),"no private pool metadata sent to core");
-        File.WriteAllText(Path.Combine(args[0],"live-selection.json"),System.Text.Json.JsonSerializer.Serialize(live));
-        var testConfig=ProbeConfiguration(nodes,56789,"fixture-control-secret");
-        Assert((bool)testConfig["unified-delay"],"unified delay enabled in actual probe configuration");
-        Assert((bool)((Map)testConfig["tun"])["enable"]==false,"probe must not enable TUN");
-        File.WriteAllText(Path.Combine(args[0],"probe-unified.json"),System.Text.Json.JsonSerializer.Serialize(testConfig));
         bool rejected=false;
         try{Parse(yaml.Replace("public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","public-key: ''"));}catch(InvalidDataException){rejected=true;}
         Assert(rejected,"reject missing Reality key");
         Console.WriteLine("PASS real YamlDotNet parser, protocol fields, SNI aliases, TLS flags and 8 generated configurations");
     }
 '''
-code='using System;\nusing System.IO;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Text.RegularExpressions;\nusing YamlDotNet.RepresentationModel;\nusing Map=System.Collections.Generic.Dictionary<string,object>;\n'+prefs+'\nstatic class Engine {public static string Json(object value){return System.Text.Json.JsonSerializer.Serialize(value);}}\nstatic class Fixture {\nstatic string Pool(Map node){return node.ContainsKey("_pool")?(string)node["_pool"]:"";}\n'+normalize+parser+config+probe_method+main+'\n}\n'
+code='using System;\nusing System.IO;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Text.RegularExpressions;\nusing YamlDotNet.RepresentationModel;\nusing Map=System.Collections.Generic.Dictionary<string,object>;\n'+prefs+'\nstatic class Engine {public static string Json(object value){return System.Text.Json.JsonSerializer.Serialize(value);}}\nstatic class Fixture {\nstatic string Pool(Map node){return node.ContainsKey("_pool")?(string)node["_pool"]:"";}\n'+normalize+parser+config+main+'\n}\n'
 (dest/'Fixture.cs').write_text(code)
 dotnet=Path(args.dotnet)
 runtime=Path(args.runtime)

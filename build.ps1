@@ -11,7 +11,7 @@ Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/yamldotnet/16.3.0/yaml
 if ((Get-FileHash dist/yaml.zip).Hash -ne "e068bcc1243c46c8bfdfe2f27a026bfff03cde7c67d9f37c2cdd70bd24a9dfd4") { throw "YamlDotNet checksum mismatch" }
 Expand-Archive dist/yaml.zip dist/yaml -Force
 Copy-Item dist/yaml/lib/net47/YamlDotNet.dll,YamlDotNet-LICENSE.txt $out -Force
-$csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.40319/csc.exe"
+$csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.9.00319/csc.exe"
 $libs = "System.dll,System.Core.dll,System.Security.dll,System.IO.Compression.dll,System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll"
 & $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /resource:index.html,index.html "/out:$out/RooneyProxy.exe" "/reference:$libs,$out/YamlDotNet.dll,$out/Microsoft.Web.WebView2.Core.dll,$out/Microsoft.Web.WebView2.WinForms.dll" Proxy.cs Engine.cs Connectivity.cs SystemProxy.cs Tray.cs Account.cs Shop.cs Updates.cs
 if ($LASTEXITCODE -ne 0) { throw "Client build failed" }
@@ -24,5 +24,5 @@ Get-VerifiedAsset "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1
 Expand-Archive "$out/Mihomo-source.zip" dist/core-source -Force
 Copy-Item dist/core-source/mihomo-1.19.36/LICENSE "$out/Mihomo-LICENSE.txt" -Force
 $resources = @("RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt","Mihomo.zip","Mihomo-source.zip","Mihomo-LICENSE.txt") | ForEach-Object { "/resource:$out/$_,$_" }
-& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-4.0.4.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
+& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-4.9.0.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
 if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
