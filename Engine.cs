@@ -72,7 +72,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/3.13.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/4.0.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");

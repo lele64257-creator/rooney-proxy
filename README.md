@@ -1,4 +1,6 @@
-# Rooney’s Proxy · Windows x64 3.13.0
+# Rooney’s Proxy · Windows x64 4.0.0
+
+4.0.0 整合 3.12.1 的代理恢复、协议参数和连接诊断修复，以及 3.13.0 的测速和运行中切换。商店继续使用内置界面，通过 Windows 自带 curl 访问本站会员接口，不加载商店网页。不自动重试下单、付款或取消请求，读取失败单独提示。Windows 缺少 curl 时使用 .NET 兼容请求。
 
 3.13.0 新增节点单独测速、全部测速、停止测速，以及连接中切换节点和智能/全局模式。节点页显示 HTTPS 连接延迟（ms）、未测速或连接失败；0 ms 也是有效结果。测速包含代理连接和目标 HTTPS 请求，不是 ICMP Ping，也不是下载速度。
 
@@ -25,7 +27,7 @@
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-3.13.0.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.0.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
 
 ## 3.12.1 基础修复
 

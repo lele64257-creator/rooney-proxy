@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -15,9 +16,14 @@ sealed partial class ProxyApp {
     // Only fixed member API paths are used. Never replay checkout on transport errors.
     static Map ShopRequest(string origin,string session,string path,object payload){
         if(!Sites.Contains(origin)||String.IsNullOrEmpty(session))throw new SignedOut();
+        // Use Windows' bundled TLS transport when present. Credentials travel only
+        // over stdin, never in process arguments or temporary files. No retries.
+        var curl=Path.Combine(Environment.SystemDirectory,"curl.exe");
+        if(File.Exists(curl))return ShopCurl(curl,origin,session,path,payload);
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
         q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
-        q.UserAgent="RooneyProxy/3.12.1";q.Accept="application/json";
+        q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+        q.UserAgent="RooneyProxy/4.0.0";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){
@@ -42,6 +48,60 @@ sealed partial class ProxyApp {
                 var data=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(Encoding.UTF8.GetString(buf.ToArray()));
                 if(status<200||status>=300)throw new ShopError(data.ContainsKey("error")?(string)data["error"]:"请求失败");
                 return data;
+            }
+        }
+    }
+    static string CurlValue(string value){
+        return "\""+value.Replace("\\","\\\\").Replace("\"","\\\"").Replace("\r","\\r").Replace("\n","\\n")+"\"";
+    }
+    static async Task<string> ShopOutput(StreamReader reader,int limit){
+        var text=new StringBuilder();var buffer=new char[8192];int count;
+        while((count=await reader.ReadAsync(buffer,0,buffer.Length))>0){
+            if(text.Length+count>limit)throw new InvalidDataException();
+            text.Append(buffer,0,count);
+        }
+        return text.ToString();
+    }
+    static Map ShopCurl(string executable,string origin,string session,string path,object payload){
+        // All callers use these fixed member routes. Reject redirects and injected paths.
+        if(!new[]{"catalog","orders","purchase","traffic/purchase","orders/report","orders/cancel"}.Contains(path.Split('?')[0])||path.Contains("#")||path.Contains("\r")||path.Contains("\n"))throw new InvalidOperationException();
+        var config="silent\nshow-error\nhttp1.1\nproto = \"=https\"\nproxy = \"\"\nnoproxy = \"*\"\nconnect-timeout = 8\nmax-time = 30\nmax-filesize = 4194304\n"+
+            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.0\"\n"+
+            "header = \"Accept: application/json\"\nheader = "+CurlValue("Cookie: "+CookieName+"="+session)+"\n"+
+            "write-out = \"\\n%{http_code}\\n%{content_type}\"\n";
+        if(payload!=null)config+="request = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = "+CurlValue("Origin: "+origin)+"\ndata-binary = "+CurlValue(Engine.Json(payload))+"\n";
+        var start=new ProcessStartInfo(executable,"-q --config -"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+            StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+        using(var process=Process.Start(start)){
+            if(process==null)throw new IOException();
+            var output=ShopOutput(process.StandardOutput,4195328);
+            var error=ShopOutput(process.StandardError,16384);
+            try{
+                var bytes=Encoding.UTF8.GetBytes(config);
+                process.StandardInput.BaseStream.Write(bytes,0,bytes.Length);process.StandardInput.Close();
+                var deadline=Stopwatch.StartNew();
+                while(!process.WaitForExit(100)){
+                    if(output.IsFaulted||error.IsFaulted)throw new InvalidDataException();
+                    if(deadline.ElapsedMilliseconds>33000)throw new TimeoutException();
+                }
+                var drain=Stopwatch.StartNew();
+                while(!output.IsCompleted||!error.IsCompleted){
+                    if(drain.ElapsedMilliseconds>1500)throw new TimeoutException();
+                    System.Threading.Thread.Sleep(10);
+                }
+                var raw=output.GetAwaiter().GetResult();error.GetAwaiter().GetResult();
+                if(process.ExitCode!=0)throw new WebException("Shop transport "+process.ExitCode,WebExceptionStatus.ReceiveFailure);
+                int last=raw.LastIndexOf('\n'),previous=last<1?-1:raw.LastIndexOf('\n',last-1);int status;
+                if(previous<0||!Int32.TryParse(raw.Substring(previous+1,last-previous-1),out status))throw new InvalidDataException();
+                if(status==401)throw new SignedOut();
+                if(!raw.Substring(last+1).StartsWith("application/json",StringComparison.OrdinalIgnoreCase))throw new PortalStatus(status);
+                var data=new JavaScriptSerializer{MaxJsonLength=4194304}.Deserialize<Map>(raw.Substring(0,previous));
+                if(data==null)throw new InvalidDataException();
+                if(status<200||status>=300)throw new ShopError(data.ContainsKey("error")?Convert.ToString(data["error"]):"请求失败");
+                return data;
+            }finally{
+                if(!process.HasExited){process.Kill();process.WaitForExit(1500);}
             }
         }
     }
@@ -84,7 +144,7 @@ sealed partial class ProxyApp {
         readonly Label status=new Label{Dock=DockStyle.Top,AutoSize=false,Height=48,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(20,0,0,0),ForeColor=Color.Firebrick,UseMnemonic=false};
         readonly FlowLayoutPanel nav=new FlowLayoutPanel{Height=68,Dock=DockStyle.Top,Padding=new Padding(20,10,0,0)};
         readonly Dictionary<string,string> names=new Dictionary<string,string>();
-        bool loading,closing;
+        bool loading,closing,mutationPending;
         Map catalogCache,scheduledCache;
         DateTime catalogAt=DateTime.MinValue;
         public bool Matches(string host,string key){return origin==host&&session==key;}
@@ -109,11 +169,13 @@ sealed partial class ProxyApp {
         }
         async Task Guard(Func<Task> action){
             if(loading||closing)return;
-            loading=true;nav.Enabled=list.Enabled=false;status.Text="正在处理…";
+            loading=true;mutationPending=false;nav.Enabled=list.Enabled=false;status.Text="正在处理…";
             try{await action();if(!IsDisposed&&status.Text=="正在处理…")status.Text="";}
             catch(SignedOut){done.TrySetException(new SignedOut());}
             catch(Exception ex){
-                if(!IsDisposed)status.Text=ex is ShopError?ex.Message:"操作未确认 · "+Issue(ex)+"。请先查看我的订单，避免重复提交。";
+                if(!IsDisposed)status.Text=ex is ShopError?ex.Message:mutationPending?
+                    "操作未确认 · "+Issue(ex)+"。请先查看我的订单，避免重复提交。":
+                    "商店读取失败 · "+Issue(ex)+"。请检查网络后点击刷新。";
             }finally{
                 loading=false;
                 if(!IsDisposed)nav.Enabled=list.Enabled=true;
@@ -124,7 +186,9 @@ sealed partial class ProxyApp {
             if(closing)throw new OperationCanceledException();
             if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
             if(closing||IsDisposed)throw new OperationCanceledException();
+            if(body!=null)mutationPending=true;
             var data=await Task.Run(()=>ShopRequest(origin,session,path,body));
+            if(body!=null)mutationPending=false;
             if(body!=null){app.shopChanged=true;catalogAt=DateTime.MinValue;}
             if(closing||IsDisposed)throw new OperationCanceledException();
             if(app.site!=origin||await app.Cookie(origin)!=session)throw new SignedOut();
