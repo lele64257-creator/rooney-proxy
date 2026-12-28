@@ -230,7 +230,6 @@ impl App {
         self.nodes
             .iter()
             .position(|n| n.key() == self.prefs.selected)
-            .or(if self.nodes.is_empty() { None } else { Some(0) })
     }
     fn persist(&self) -> Result<()> {
         self.prefs.validate()?;

@@ -149,17 +149,67 @@ impl Cached {
     }
 }
 
+// Deserialize protocol scalar strings directly from YAML, before conversion to JSON.
+// This preserves credentials such as an unquoted Reality short-id `00000123`.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct ScalarNode {
+    name: Option<String>,
+    server: Option<String>,
+    uuid: Option<String>,
+    password: Option<String>,
+    flow: Option<String>,
+    encryption: Option<String>,
+    network: Option<String>,
+    servername: Option<String>,
+    sni: Option<String>,
+    client_fingerprint: Option<String>,
+    obfs: Option<String>,
+    obfs_password: Option<String>,
+    fingerprint: Option<String>,
+    packet_encoding: Option<String>,
+    ports: Option<String>,
+    reality_opts: Option<ScalarReality>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct ScalarReality {
+    public_key: Option<String>,
+    short_id: Option<String>,
+}
+#[derive(Deserialize)]
+struct ScalarSubscription {
+    proxies: Vec<ScalarNode>,
+}
+
 pub fn parse_nodes(raw: &str, explicit_pool: Option<&str>) -> Result<Vec<Node>> {
     if raw.len() > 2 * 1024 * 1024 {
         bail!("订阅过大")
     }
+    let scalars: ScalarSubscription = serde_yaml::from_str(raw)?;
     let doc: Value = serde_yaml::from_str(raw)?;
     let rows = doc["proxies"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("订阅缺少节点列表"))?;
     let mut result = Vec::new();
-    for raw in rows {
+    for (index, raw) in rows.iter().enumerate() {
         let mut p = raw.clone();
+        let scalar = serde_json::to_value(&scalars.proxies[index])?;
+        if let Some(target) = p.as_object_mut() {
+            for (key, value) in scalar.as_object().unwrap() {
+                if key == "reality-opts" {
+                    if let Some(original) = target.get_mut(key).and_then(Value::as_object_mut) {
+                        for (k, v) in value.as_object().into_iter().flatten() {
+                            if !v.is_null() {
+                                original.insert(k.clone(), v.clone());
+                            }
+                        }
+                    }
+                } else if !value.is_null() {
+                    target.insert(key.clone(), value.clone());
+                }
+            }
+        }
         let kind = text(&p, "type");
         if kind != "vless" && kind != "hysteria2" && kind != "hy2" {
             continue;
@@ -379,6 +429,13 @@ proxies:
         assert!(!cache.valid());
         cache.verified_at = now() + 600;
         assert!(!cache.valid());
+    }
+    #[test]
+    fn numeric_credentials_keep_yaml_scalar_text() {
+        let n = parse_nodes("proxies:\n- {name: r, type: vless, server: example.invalid, port: 443, uuid: fixture, reality-opts: {public-key: fixture, short-id: 00000123}}\n- {name: h, type: hysteria2, server: example.invalid, port: 443, password: 0012345, obfs: salamander, obfs-password: 0005678}\n", None).unwrap();
+        assert_eq!(n[0].config["reality-opts"]["short-id"], "00000123");
+        assert_eq!(n[1].config["password"], "0012345");
+        assert_eq!(n[1].config["obfs-password"], "0005678");
     }
     #[test]
     fn rejects_rule_injection() {

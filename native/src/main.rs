@@ -63,7 +63,13 @@ fn paint(ui: &AppWindow, v: app::View) {
     ui.set_order_page(v.order_page);
     ui.set_more_orders(v.more_orders);
     ui.set_logs(v.logs.into());
-    ui.set_rule_text(v.prefs.rules.join("\n").into());
+    ui.set_rules(ModelRc::new(VecModel::from(
+        v.prefs
+            .rules
+            .iter()
+            .map(|r| r.clone().into())
+            .collect::<Vec<slint::SharedString>>(),
+    )));
     let nodes = v
         .nodes
         .iter()

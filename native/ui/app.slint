@@ -38,7 +38,7 @@ export component AppWindow inherits Window {
     in property <bool> more-orders: false;
     in-out property <bool> dark-mode: false;
     changed dark-mode => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
-    in property <string> rule-text;
+    in property <[string]> rules;
     in property <string> port-text: "7897";
     in-out property <int> selected-node: 0;
     in-out property <bool> tun: false;
@@ -173,8 +173,8 @@ export component AppWindow inherits Window {
             if root.page == 4 : ScrollView { VerticalLayout { spacing: 12px;
                 NativeText { text: "自定义规则 · 智能分流按顺序匹配，全局模式忽略规则"; wrap: word-wrap; }
                 LineEdit { text <=> root.edit-rule; placeholder-text: "DOMAIN-SUFFIX,example.com,PROXY"; }
-                HorizontalLayout { Button { text: "添加规则"; enabled: !root.busy && !root.connected; clicked => { root.action("add-rule", root.edit-rule); } } Button { text: "删除第一条规则"; enabled: !root.busy && !root.connected; clicked => { root.action("remove-rule", "0"); } } }
-                NativeText { text: root.rule-text; wrap: word-wrap; }
+                Button { text: "添加规则"; enabled: !root.busy && !root.connected; clicked => { root.action("add-rule", root.edit-rule); } }
+                for rule[index] in root.rules : Card { HorizontalLayout { padding: 12px; NativeText { text: rule; wrap: word-wrap; } Button { text: "删除"; enabled: !root.busy && !root.connected; clicked => { root.action("remove-rule", index); } } } }
                 NativeText { text: "内置常用域名规则"; font-size: 18px; }
                 HorizontalLayout {
                     ComboBox { model: ["github", "google", "youtube", "ai", "netflix", "telegram", "ads"]; current-value <=> root.edit-preset; }
