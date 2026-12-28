@@ -76,7 +76,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.2";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/4.0.3";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -289,12 +289,18 @@ static class Engine {
                     tasks.Add(System.Threading.Tasks.Task.Run(()=>{
                         int delay=-1;string issue="";
                         try{
-                            var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500);
-                            var data=new JavaScriptSerializer().Deserialize<Map>(body);
-                            if(data==null||!data.ContainsKey("delay")||data["delay"]==null)throw new InvalidOperationException();
-                            delay=Convert.ToInt32(data["delay"]);
-                            if(delay<0)delay=-1;
-                        }catch(WebException error){
+                            for(int sample=0;sample<2&&!closing&&!cancelled();sample++){
+                                try{
+                                    var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&expected=204&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500,()=>closing||cancelled());
+                                    var data=new JavaScriptSerializer().Deserialize<Map>(body);
+                                    if(data==null||!data.ContainsKey("delay")||data["delay"]==null)throw new InvalidOperationException();
+                                    int value=Convert.ToInt32(data["delay"]);
+                                    if(value>=0&&(delay<0||value<delay))delay=value;
+                                }catch(WebException){if(sample==1&&delay<0)throw;}
+                                if(sample==0&&!closing&&!cancelled())Thread.Sleep(100);
+                            }
+                        }catch(OperationCanceledException){return;}
+                        catch(WebException error){
                             issue="节点连接失败或超时";
                             try{
                                 using(var response=error.Response){
@@ -308,7 +314,7 @@ static class Engine {
                         catch(FormatException){issue="测速响应异常";}catch(OverflowException){issue="测速响应异常";}
                         if(delay<0&&issue=="")issue="节点连接失败或超时";
                         Note("test","node="+(index+1)+" type="+nodes[index]["type"]+" "+(delay<0?issue:delay+" ms"));
-                        if(!closing)result(index,delay,issue);
+                        if(!closing&&!cancelled())result(index,delay,issue);
                     }));
                 }
                 System.Threading.Tasks.Task.WaitAll(tasks.ToArray());
@@ -318,11 +324,20 @@ static class Engine {
             try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
-    static string Controller(int port,string secret,string path,int timeout){
+    static string Controller(int port,string secret,string path,int timeout,Func<bool> cancelled=null){
         var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+path);
         request.Proxy=null;request.Headers["Authorization"]="Bearer "+secret;
         request.Timeout=timeout;request.ReadWriteTimeout=timeout;request.AllowAutoRedirect=false;request.KeepAlive=false;
-        using(var response=request.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))return reader.ReadToEnd();
+        var pending=request.BeginGetResponse(null,null);
+        using(var wait=pending.AsyncWaitHandle){
+            var watch=Stopwatch.StartNew();
+            while(!wait.WaitOne(100)){
+                if(cancelled!=null&&cancelled()){request.Abort();throw new OperationCanceledException();}
+                if(watch.ElapsedMilliseconds>=timeout){request.Abort();throw new WebException("Controller timeout",WebExceptionStatus.Timeout);}
+            }
+            if(cancelled!=null&&cancelled()){request.Abort();throw new OperationCanceledException();}
+            using(var response=request.EndGetResponse(pending))using(var reader=new StreamReader(response.GetResponseStream()))return reader.ReadToEnd();
+        }
     }
     public static void CheckPort(int port){
         if(port<1||port>65535)throw new StartFailure("端口不可用，请输入 1 到 65535 之间的整数。");

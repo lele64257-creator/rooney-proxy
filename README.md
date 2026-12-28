@@ -1,4 +1,6 @@
-# Rooney’s Proxy · Windows x64 4.0.2
+# Rooney’s Proxy · Windows x64 4.0.3
+
+4.0.3 参考 [v2rayN 真连接延迟](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs) 的两次采样方法，以同一 HTTPS 测试地址连续测两次，间隔 100 ms，取有效结果较小值。仍由独立 Mihomo 内核执行，不等同于 v2rayN 的 HttpClient 实现。要求目标返回 204，避免把异常网页计为可用。停止时中止等待中的控制请求，保留已完成结果。IPv6 与服务器出口设置按用户要求保持不变。
 
 4.0.2 修正商店分区标题参与横向卡片排列的问题。标题独占一行，月套餐和流量加购分区展示。成功延迟为绿色，失败统一为红色 timeout，保留悬停错误原因，完成测速后不显示提醒。连接页状态为「代理中」。IPv6 设置说明区分客户端行为和节点服务器出口。
 
@@ -35,7 +37,7 @@ Windows 实际连接失败的最终原因尚未通过用户电脑复测确认；
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.2.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.3.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
 
 ## 3.12.1 基础修复
 

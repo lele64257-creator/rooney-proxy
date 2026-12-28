@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("4.0.2.0")]
-[assembly: AssemblyInformationalVersion("4.0.2")]
+[assembly: AssemblyVersion("4.0.3.0")]
+[assembly: AssemblyInformationalVersion("4.0.3")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -47,7 +47,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 4.0.2";
+        Text="Rooney's Proxy · 4.0.3";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
