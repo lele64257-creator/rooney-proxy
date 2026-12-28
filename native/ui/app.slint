@@ -83,7 +83,7 @@ export component AppWindow inherits Window {
         }
         VerticalLayout { padding: 28px; spacing: 14px;
             NativeText { text: ["连接", "节点", "商店", "我的", "规则", "设置", "日志"][root.page]; font-size: 27px; font-weight: 700; }
-            if root.message != "" : Card { min-height: 58px; background: #fff4e8; VerticalLayout { padding: 14px; NativeText { text: root.message; color: #161616; wrap: word-wrap; } Button { text: "取消等待"; clicked => { root.action("cancel", ""); } } } }
+            if root.message != "" : Card { min-height: 58px; background: #fff4e8; VerticalLayout { padding: 14px; NativeText { text: root.message; color: #161616; wrap: word-wrap; } if root.busy : Button { text: "取消等待"; clicked => { root.action("cancel", ""); } } } }
             if root.page == 0 : ScrollView { VerticalLayout { spacing: 18px;
                 if !root.signed-in : Card { VerticalLayout { padding: 24px; spacing: 12px;
                     NativeText { text: "登录 Rooney's Proxy"; font-size: 20px; font-weight: 600; }

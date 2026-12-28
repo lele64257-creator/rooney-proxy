@@ -18,6 +18,7 @@ jobs:
         shell: pwsh
         run: rustup toolchain install stable --profile minimal; rustup default stable
       - name: Cache Rust build
+        id: rust-cache
         uses: actions/cache@v4
         with:
           path: |
@@ -34,6 +35,15 @@ jobs:
       - name: Build native installer with offline Mihomo
         shell: pwsh
         run: ./native/build.ps1
+      - name: Preserve compiled dependencies after failure
+        if: failure() && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-win-${{ hashFiles('native/Cargo.lock') }}
       - uses: actions/upload-artifact@v4
         with:
           name: RooneyProxyNative-Windows-test
