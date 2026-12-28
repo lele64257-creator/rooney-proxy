@@ -24,7 +24,7 @@ sealed partial class ProxyApp {
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
         q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.1";q.Accept="application/json";
+        q.UserAgent="RooneyProxy/4.0.2";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){
@@ -67,7 +67,7 @@ sealed partial class ProxyApp {
         // All callers use these fixed member routes. Reject redirects and injected paths.
         if(!new[]{"catalog","orders","purchase","traffic/purchase","orders/report","orders/cancel"}.Contains(path.Split('?')[0])||path.Contains("#")||path.Contains("\r")||path.Contains("\n"))throw new InvalidOperationException();
         var config="silent\nshow-error\nhttp1.1\nproto = \"=https\"\nproxy = \"\"\nnoproxy = \"*\"\nconnect-timeout = 8\nmax-time = 30\nmax-filesize = 4194304\n"+
-            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.1\"\n"+
+            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.2\"\n"+
             "header = \"Accept: application/json\"\nheader = "+CurlValue("Cookie: "+CookieName+"="+session)+"\n"+
             "write-out = \"\\n%{http_code}\\n%{content_type}\"\n";
         if(payload!=null)config+="request = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = "+CurlValue("Origin: "+origin)+"\ndata-binary = "+CurlValue(Engine.Json(payload))+"\n";
@@ -226,6 +226,13 @@ sealed partial class ProxyApp {
                 }
             }finally{resizing=false;}
         }
+        void SectionTitle(string text){
+            if(list.Controls.Count>0)list.SetFlowBreak(list.Controls[list.Controls.Count-1],true);
+            var label=new Label{Text=text,AutoSize=false,Height=U(54),Width=Math.Max(U(250),list.ClientSize.Width-U(70)),
+                Font=new Font(Font.FontFamily,15,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,
+                Margin=new Padding(0,U(12),0,U(8)),UseMnemonic=false};
+            list.Controls.Add(label);list.SetFlowBreak(label,true);
+        }
         void SelectNav(bool orders){
             catalogNav.BackColor=orders?Color.White:Color.Black;catalogNav.ForeColor=orders?Color.Black:Color.White;
             ordersNav.BackColor=orders?Color.Black:Color.White;ordersNav.ForeColor=orders?Color.White:Color.Black;
@@ -264,7 +271,7 @@ sealed partial class ProxyApp {
             SelectNav(false);
             foreach(string pool in new[]{"ordinary","residential"}){
                 bool home=pool=="residential",available=false;
-                TextRow(Row(),home?"家宽 IP":"普通节点",true);
+                SectionTitle(home?"家宽 IP":"普通节点");
                 foreach(var item in Items(c,"plans").Where(p=>S(p,"pool")==pool)){
                     var plan=item;
                     names[S(plan,"id")]=S(plan,"name");
@@ -273,9 +280,11 @@ sealed partial class ProxyApp {
                     bool enabled=Yes(plan,"available");available|=enabled;
                     Offer(title,plan,pool,week?"天":"月",enabled&&(wait==null||!wait.ContainsKey(pool)),enabled?"已有待生效套餐":"暂未开放");
                 }
-                if(available)Offer("当期流量加购",new Map{{"price",((Map)c["traffic_prices"])[pool]}},pool,"加购",true,"");
                 var extra=(Map)c["untimed"];
-                if(extra.ContainsKey(pool)&&Yes((Map)extra[pool],"enabled"))
+                bool untimed=extra.ContainsKey(pool)&&Yes((Map)extra[pool],"enabled");
+                if(available||untimed)SectionTitle(home?"家宽 · 流量加购":"普通 · 流量加购");
+                if(available)Offer("当期流量加购",new Map{{"price",((Map)c["traffic_prices"])[pool]}},pool,"加购",true,"");
+                if(untimed)
                     Offer("不计时流量 · "+S((Map)extra[pool],"ips")+" IP",(Map)extra[pool],pool,"不计时",true,"");
             }
             ResizeRows();

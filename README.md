@@ -1,4 +1,6 @@
-# Rooney’s Proxy · Windows x64 4.0.1
+# Rooney’s Proxy · Windows x64 4.0.2
+
+4.0.2 修正商店分区标题参与横向卡片排列的问题。标题独占一行，月套餐和流量加购分区展示。成功延迟为绿色，失败统一为红色 timeout，保留悬停错误原因，完成测速后不显示提醒。连接页状态为「代理中」。IPv6 设置说明区分客户端行为和节点服务器出口。
 
 4.0.1 将商店调整为响应式套餐卡片，增加侧栏日志页（每两秒刷新最近 200 条），连接按钮关闭时为红色、开启时为绿色，并移除地球背景。托盘保留打开、连接/断开、TUN 和退出。设置内仍可调整系统代理。
 
@@ -33,7 +35,7 @@ Windows 实际连接失败的最终原因尚未通过用户电脑复测确认；
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.1.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.2.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
 
 ## 3.12.1 基础修复
 

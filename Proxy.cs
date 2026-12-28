@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("4.0.1.0")]
-[assembly: AssemblyInformationalVersion("4.0.1")]
+[assembly: AssemblyVersion("4.0.2.0")]
+[assembly: AssemblyInformationalVersion("4.0.2")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -47,7 +47,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 4.0.1";
+        Text="Rooney's Proxy · 4.0.2";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -163,7 +163,7 @@ sealed partial class ProxyApp:Form{
                         completed++;Report("正在测速 · "+completed+" / "+snapshot.Count);
                     }));}catch(InvalidOperationException){}
                 },()=>cancelTesting));}finally{testing=false;}
-                status=cancelTesting?"已停止测速，保留已完成结果。":"测速完成 · HTTPS 请求经各节点代理，失败表示超时或连接不可用。";return;
+                status="";return;
             }
             if(action=="selectNode"||action=="setMode"){
                 int choice;

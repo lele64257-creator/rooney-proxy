@@ -24,5 +24,5 @@ Get-VerifiedAsset "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1
 Expand-Archive "$out/Mihomo-source.zip" dist/core-source -Force
 Copy-Item dist/core-source/mihomo-1.19.36/LICENSE "$out/Mihomo-LICENSE.txt" -Force
 $resources = @("RooneyProxy.exe","Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt","NOTICE.txt","YamlDotNet.dll","YamlDotNet-LICENSE.txt","Mihomo.zip","Mihomo-source.zip","Mihomo-LICENSE.txt") | ForEach-Object { "/resource:$out/$_,$_" }
-& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-4.0.1.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
+& $csc /nologo /target:winexe /win32icon:Rooney.ico /platform:x64 /optimize+ /out:dist/RooneyProxy-Setup-4.0.2.exe "/reference:$libs,Microsoft.CSharp.dll" @resources Setup.cs
 if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
