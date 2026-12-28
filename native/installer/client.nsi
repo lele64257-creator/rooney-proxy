@@ -45,7 +45,7 @@ Section "客户端（必选）" Main
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxyNative" "DisplayName" "Rooney's Proxy Native"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxyNative" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxyNative" "UninstallString" '$"$INSTDIR\Uninstall.exe$"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxyNative" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\RooneyProxyNative" "DisplayIcon" "$INSTDIR\RooneyProxyNative.exe"
   CreateDirectory "$SMPROGRAMS\Rooney's Proxy Native"
   CreateShortcut "$SMPROGRAMS\Rooney's Proxy Native\Rooney's Proxy.lnk" "$INSTDIR\RooneyProxyNative.exe"
