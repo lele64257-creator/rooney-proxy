@@ -41,7 +41,7 @@ for p in sorted(packages, key=lambda p: (p['name'], p['version'])):
             if not fallback:
                 raise RuntimeError('License text must be supplied for '+p['name'])
             files = [root/'license-fallback'/fallback]
-    chunks.append('\n'+'='*72+'\n'+p['name']+' '+p['version']+'\nSPDX: '+str(p.get('license'))+'\nSource: '+str(p.get('repository') or p.get('homepage') or p['source'])+'\nAuthors: '+', '.join(p.get('authors', []))+'\n')
+    chunks.append('\n'+'='*72+'\n'+p['name']+' '+p['version']+'\nSPDX: '+str(p.get('license'))+'\nSource: '+str(p.get('repository') or p.get('homepage') or p['source'])+'\nAuthors: '+(', '.join(p.get('authors', [])) or '(see license text)')+'\n')
     for file in files:
         chunks.append('\n--- '+file.name+' ---\n'+file.read_text(encoding='utf-8', errors='replace')+'\n')
 output = root/'assets/THIRD-PARTY-NOTICES.txt'

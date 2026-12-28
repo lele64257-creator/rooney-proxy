@@ -265,7 +265,7 @@ DEALINGS IN THE SOFTWARE.
 adler32furious 0.1.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/srijs/adler32furious
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -760,7 +760,7 @@ DEALINGS IN THE SOFTWARE.
 annotate-snippets 0.12.18
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/annotate-snippets-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -996,7 +996,7 @@ SOFTWARE.
 anstyle 1.0.15
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-cli/anstyle.git
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -1446,7 +1446,7 @@ DEALINGS IN THE SOFTWARE.
 arboard 3.7.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/1Password/arboard
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE.txt ---
@@ -3079,7 +3079,7 @@ SOFTWARE.
 bindgen 0.73.2
 SPDX: BSD-3-Clause
 Source: https://github.com/rust-lang/rust-bindgen
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -5004,7 +5004,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 byteorder-lite 0.1.0
 SPDX: Unlicense OR MIT
 Source: https://github.com/image-rs/byteorder-lite
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-MIT ---
@@ -5072,7 +5072,7 @@ DEALINGS IN THE SOFTWARE.
 cc 1.16.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/cc-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -6086,7 +6086,7 @@ DEALINGS IN THE SOFTWARE.
 chrono 0.4.46
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/chronotope/chrono
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE.txt ---
@@ -8272,7 +8272,7 @@ SOFTWARE.
 critical-section 1.2.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-embedded/critical-section
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -8513,7 +8513,7 @@ DEALINGS IN THE SOFTWARE.
 crossbeam-channel 0.5.17
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -9353,7 +9353,7 @@ limitations under the License.
 crossbeam-deque 0.8.8
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -9596,7 +9596,7 @@ DEALINGS IN THE SOFTWARE.
 crossbeam-epoch 0.9.21
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -9839,7 +9839,7 @@ DEALINGS IN THE SOFTWARE.
 crossbeam-utils 0.8.23
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/crossbeam-rs/crossbeam
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -11466,7 +11466,7 @@ SOFTWARE.
 dpi 0.1.2
 SPDX: Apache-2.0 AND MIT
 Source: https://github.com/rust-windowing/winit
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -11732,7 +11732,7 @@ have been licensed under extremely permissive terms.
 either 1.19.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/either
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -11973,7 +11973,7 @@ DEALINGS IN THE SOFTWARE.
 equivalent 1.0.3
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/indexmap-rs/equivalent
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -13159,7 +13159,7 @@ DEALINGS IN THE SOFTWARE.
 find-msvc-tools 0.1.18
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/cc-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -13757,7 +13757,7 @@ the following restrictions:
 font-types 0.12.7
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/googlefonts/fontations
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -13896,7 +13896,7 @@ SOFTWARE.
 fontique 0.12.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -14378,7 +14378,7 @@ DEALINGS IN THE SOFTWARE.
 futures-channel 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -14621,7 +14621,7 @@ DEALINGS IN THE SOFTWARE.
 futures-core 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -14864,7 +14864,7 @@ DEALINGS IN THE SOFTWARE.
 futures-io 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -15107,7 +15107,7 @@ DEALINGS IN THE SOFTWARE.
 futures-macro 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -15350,7 +15350,7 @@ DEALINGS IN THE SOFTWARE.
 futures-sink 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -15593,7 +15593,7 @@ DEALINGS IN THE SOFTWARE.
 futures-task 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -15836,7 +15836,7 @@ DEALINGS IN THE SOFTWARE.
 futures-util 0.3.34
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/futures-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -18637,7 +18637,7 @@ SOFTWARE.
 harfrust 0.12.0
 SPDX: MIT
 Source: https://github.com/harfbuzz/harfrust
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -19152,7 +19152,7 @@ DEALINGS IN THE SOFTWARE.
 hashbrown 0.17.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/hashbrown
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -19393,7 +19393,7 @@ DEALINGS IN THE SOFTWARE.
 heck 0.5.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/withoutboats/heck
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -20450,7 +20450,7 @@ THE SOFTWARE.
 hyper-rustls 0.27.11
 SPDX: Apache-2.0 OR ISC OR MIT
 Source: https://github.com/rustls/hyper-rustls
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -22780,7 +22780,7 @@ DEALINGS IN THE SOFTWARE.
 image-webp 0.2.5
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/image-rs/image-webp
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -23366,7 +23366,7 @@ express Statement of Purpose.
 indexmap 2.15.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/indexmap-rs/indexmap
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -25204,7 +25204,7 @@ limitations under the License.
 kurbo 0.13.2
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/kurbo
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -25685,7 +25685,7 @@ DEALINGS IN THE SOFTWARE.
 libc 0.2.192
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-lang/libc
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -26193,7 +26193,7 @@ Copyright notices are retained in src/* files where relevant.
 linebender_resource_handle 0.1.1
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/raw_resource_handle
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -29640,7 +29640,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 muda 0.15.3
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/amrbashir/muda
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -29899,7 +29899,7 @@ Creator: Person: Daniel Thompson-Yvetot
 muda 0.21.2
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/muda
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -32169,7 +32169,7 @@ DEALINGS IN THE SOFTWARE.
 parlance 0.1.2
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -32410,7 +32410,7 @@ DEALINGS IN THE SOFTWARE.
 parley 0.12.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -32651,7 +32651,7 @@ DEALINGS IN THE SOFTWARE.
 parley_data 0.12.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -32892,7 +32892,7 @@ DEALINGS IN THE SOFTWARE.
 parley_emoji 0.12.0
 SPDX: MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-MIT ---
@@ -32930,7 +32930,7 @@ DEALINGS IN THE SOFTWARE.
 parley_engine 0.12.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/parley
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -33418,7 +33418,7 @@ THE SOFTWARE.
 pin-project 1.2.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -33633,7 +33633,7 @@ DEALINGS IN THE SOFTWARE.
 pin-project-internal 1.2.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -33848,7 +33848,7 @@ DEALINGS IN THE SOFTWARE.
 pin-project-lite 0.2.19
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/pin-project-lite
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -34816,7 +34816,7 @@ DEALINGS IN THE SOFTWARE.
 polycool 0.4.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/linebender/kurbo
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -35058,7 +35058,7 @@ DEALINGS IN THE SOFTWARE.
 portable-atomic 1.15.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/taiki-e/portable-atomic
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -37200,7 +37200,7 @@ SOFTWARE.
 quinn 0.11.12
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/quinn-rs/quinn
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -37423,7 +37423,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 quinn-proto 0.11.19
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/quinn-rs/quinn
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -37646,7 +37646,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 quinn-udp 0.5.16
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/quinn-rs/quinn
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -39882,7 +39882,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 rayon 1.12.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/rayon
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -40123,7 +40123,7 @@ DEALINGS IN THE SOFTWARE.
 rayon-core 1.13.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rayon-rs/rayon
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -40364,7 +40364,7 @@ DEALINGS IN THE SOFTWARE.
 read-fonts 0.41.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/googlefonts/fontations
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -40471,7 +40471,7 @@ DEALINGS IN THE SOFTWARE.
 read-fonts 0.47.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/googlefonts/fontations
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -41778,7 +41778,7 @@ THE SOFTWARE.
 resvg 0.49.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/resvg
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -42026,7 +42026,7 @@ SOFTWARE.
 ring 0.17.14
 SPDX: Apache-2.0 AND ISC
 Source: https://github.com/briansmith/ring
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -42815,7 +42815,7 @@ SOFTWARE.
 rspolib 0.1.2
 SPDX: MIT
 Source: https://github.com/mondeja/rspolib
-Authors: 
+Authors: (see license text)
 
 
 --- rspolib-MIT.txt ---
@@ -43298,7 +43298,7 @@ DEALINGS IN THE SOFTWARE.
 rustc_version 0.4.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/djc/rustc-version-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -43539,7 +43539,7 @@ DEALINGS IN THE SOFTWARE.
 rustls 0.23.49
 SPDX: Apache-2.0 OR ISC OR MIT
 Source: https://github.com/rustls/rustls
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -43799,7 +43799,7 @@ DEALINGS IN THE SOFTWARE.
 rustls-pki-types 1.16.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rustls/pki-types
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -44040,7 +44040,7 @@ DEALINGS IN THE SOFTWARE.
 rustls-webpki 0.103.17
 SPDX: ISC
 Source: https://github.com/rustls/webpki
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -45836,7 +45836,7 @@ DEALINGS IN THE SOFTWARE.
 serde_json 1.0.157
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/serde-rs/json
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -46050,7 +46050,7 @@ DEALINGS IN THE SOFTWARE.
 serde_spanned 1.1.3
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -47040,7 +47040,7 @@ SOFTWARE.
 simplecss 0.2.2
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/simplecss
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -47522,7 +47522,7 @@ SOFTWARE.
 sirocco 0.4.3
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/srijs/sirocco
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -47831,7 +47831,7 @@ SOFTWARE.
 skrifa 0.44.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/googlefonts/fontations
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -47938,7 +47938,7 @@ DEALINGS IN THE SOFTWARE.
 skrifa 0.50.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/googlefonts/fontations
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -49715,7 +49715,7 @@ DEALINGS IN THE SOFTWARE.
 softbuffer 0.4.8
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rust-windowing/softbuffer
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -50880,7 +50880,7 @@ SOFTWARE.
 static_vcruntime 3.0.0
 SPDX: MIT OR Apache-2.0 OR Zlib
 Source: https://github.com/ChrisDenton/static_vcruntime
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -51119,7 +51119,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 svgtypes 0.16.2
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/svgtypes
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -52499,7 +52499,7 @@ SOFTWARE.
 tar 0.4.47
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/composefs/tar-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -54243,7 +54243,7 @@ SOFTWARE.
 tokio-rustls 0.26.6
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/rustls/tokio-rustls
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -54484,7 +54484,7 @@ DEALINGS IN THE SOFTWARE.
 toml 1.2.3+spec-1.1.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -54720,7 +54720,7 @@ SOFTWARE.
 toml_datetime 1.1.3+spec-1.1.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -54956,7 +54956,7 @@ SOFTWARE.
 toml_edit 0.25.22+spec-1.1.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -55192,7 +55192,7 @@ SOFTWARE.
 toml_parser 1.1.7+spec-1.1.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -55428,7 +55428,7 @@ SOFTWARE.
 toml_writer 1.2.0+spec-1.1.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/toml-rs/toml
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -55916,7 +55916,7 @@ DEALINGS IN THE SOFTWARE.
 tray-icon 0.19.3
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/tauri-apps/tray-icon
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -56423,7 +56423,7 @@ DEALINGS IN THE SOFTWARE.
 typenum 1.20.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/paholg/typenum
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -59349,7 +59349,7 @@ DEALINGS IN THE SOFTWARE.
 usvg 0.49.0
 SPDX: Apache-2.0 OR MIT
 Source: https://github.com/linebender/resvg
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -60971,7 +60971,7 @@ DEALINGS IN THE SOFTWARE.
 webpki-roots 1.0.12
 SPDX: CDLA-Permissive-2.0
 Source: https://github.com/rustls/webpki-roots
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -62552,7 +62552,7 @@ SOFTWARE.
 windows 0.62.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -62789,7 +62789,7 @@ Authors:
 windows-collections 0.3.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -63026,7 +63026,7 @@ Authors:
 windows-core 0.62.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -63263,7 +63263,7 @@ Authors:
 windows-future 0.3.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -63500,7 +63500,7 @@ Authors:
 windows-implement 0.60.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -63737,7 +63737,7 @@ Authors:
 windows-interface 0.59.3
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -63974,7 +63974,7 @@ Authors:
 windows-link 0.101.0
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -64211,7 +64211,7 @@ Authors:
 windows-link 0.2.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -64448,7 +64448,7 @@ Authors:
 windows-numerics 0.3.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -64685,7 +64685,7 @@ Authors:
 windows-result 0.4.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -64922,7 +64922,7 @@ Authors:
 windows-strings 0.5.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -65633,7 +65633,7 @@ Authors: Microsoft
 windows-sys 0.61.2
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -66107,7 +66107,7 @@ Authors: Microsoft
 windows-threading 0.2.1
 SPDX: MIT OR Apache-2.0
 Source: https://github.com/microsoft/windows-rs
-Authors: 
+Authors: (see license text)
 
 
 --- license-apache-2.0 ---
@@ -66792,7 +66792,7 @@ Apache License
 winnow 1.0.5
 SPDX: MIT
 Source: https://github.com/winnow-rs/winnow
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-MIT ---
@@ -67597,7 +67597,7 @@ DEALINGS IN THE SOFTWARE.
 zerocopy 0.8.66
 SPDX: BSD-2-Clause OR Apache-2.0 OR MIT
 Source: https://github.com/google/zerocopy
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -67868,7 +67868,7 @@ DEALINGS IN THE SOFTWARE.
 zerocopy-derive 0.8.66
 SPDX: BSD-2-Clause OR Apache-2.0 OR MIT
 Source: https://github.com/google/zerocopy
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
@@ -68942,7 +68942,7 @@ licences; see files named LICENSE.*.txt for details.
 zlib-rs 0.6.10
 SPDX: Zlib
 Source: https://github.com/trifectatechfoundation/zlib-rs
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE ---
@@ -69006,7 +69006,7 @@ DEALINGS IN THE SOFTWARE.
 zopfli 0.8.4
 SPDX: Apache-2.0
 Source: https://github.com/zopfli-rs/zopfli
-Authors: 
+Authors: (see license text)
 
 
 --- COPYING ---
@@ -69218,7 +69218,7 @@ Authors:
 zune-core 0.5.6
 SPDX: MIT OR Apache-2.0 OR Zlib
 Source: https://github.com/etemesi254/zune-image
-Authors: 
+Authors: (see license text)
 
 
 --- LICENSE-APACHE ---
