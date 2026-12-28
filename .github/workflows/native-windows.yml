@@ -1,0 +1,41 @@
+name: Native Windows client
+on:
+  push:
+    branches: ['rewrite/rust-slint-4.9']
+    paths: ['native/**', '.github/workflows/native-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        shell: pwsh
+        run: rustup toolchain install stable --profile minimal; rustup default stable
+      - name: Cache Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-win-${{ hashFiles('native/Cargo.lock') }}
+      - name: Test authorization bridge
+        run: python -B native/server/test_native_auth.py
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+      - name: Build native installer with offline Mihomo
+        shell: pwsh
+        run: ./native/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RooneyProxyNative-Windows-test
+          path: dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe
+          if-no-files-found: error
