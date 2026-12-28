@@ -166,7 +166,7 @@ pub fn guard_mode(args: &[String]) -> bool {
         use windows_sys::Win32::{
             Foundation::CloseHandle,
             System::Threading::{
-                OpenProcess, WaitForSingleObject, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
+                OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
                 PROCESS_SYNCHRONIZE,
             },
         };
@@ -184,8 +184,19 @@ pub fn guard_mode(args: &[String]) -> bool {
         };
         if !h.is_null() {
             if process_stamp(h).ok() == Some(stamp) {
-                unsafe {
-                    WaitForSingleObject(h, INFINITE);
+                loop {
+                    if unsafe { WaitForSingleObject(h, 500) } != 258 {
+                        break;
+                    }
+                    match crate::storage::load::<Snapshot>("proxy-owner") {
+                        Ok(saved) if saved.owner == args[3] => {}
+                        _ => {
+                            unsafe {
+                                CloseHandle(h);
+                            }
+                            return true;
+                        }
+                    }
                 }
             }
             unsafe {

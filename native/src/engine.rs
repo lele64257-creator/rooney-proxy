@@ -222,9 +222,6 @@ impl Runtime {
             let dir = crate::storage::root();
             let config = TempConfig::new(&dir, &model::configuration(p, node)?)?;
             let logs = self.logs.clone();
-            let mut preflight = ManagedChild::spawn(&exe, &dir, &config.0, logs.clone())?;
-            // Stop the temporary child above immediately; validation uses -t without binding ports.
-            drop(preflight);
             let mut command = platform::command(&exe);
             command
                 .arg("-t")

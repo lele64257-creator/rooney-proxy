@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        mpsc, Arc, Mutex,
     },
     time::{Duration, Instant},
 };
@@ -69,6 +69,7 @@ pub struct App {
     resume: Option<Node>,
     next_sync: Instant,
     update: Option<Value>,
+    initial_update: Option<mpsc::Receiver<Value>>,
     last_logs: String,
     was_connected: bool,
     order_page: i32,
@@ -115,6 +116,7 @@ impl App {
             resume: None,
             next_sync: Instant::now(),
             update: None,
+            initial_update: None,
             last_logs: String::new(),
             was_connected: false,
             order_page: 0,
@@ -126,6 +128,9 @@ impl App {
         let mut ordinary_left = 0.0;
         let mut home_left = 0.0;
         if let Some(c) = &self.cache {
+            if c.usage.is_null() {
+                usage = "流量数据暂不可用，请刷新账号资料。".into();
+            }
             let total = number(&c.usage["total"]);
             let used = number(&c.usage["used"]);
             ordinary_left = if total > 0.0 {
@@ -133,11 +138,13 @@ impl App {
             } else {
                 0.0
             };
-            usage = format!(
-                "普通：已用 {:.2} GB / 总量 {:.2} GB",
-                used / 1073741824.0,
-                total / 1073741824.0
-            );
+            if !c.usage.is_null() {
+                usage = format!(
+                    "普通：已用 {:.2} GB / 总量 {:.2} GB",
+                    used / 1073741824.0,
+                    total / 1073741824.0
+                );
+            }
             let h = &c.usage["residential"];
             let hu = number(&h["used"]);
             let hl = number(&h["remaining"]);
@@ -255,7 +262,16 @@ impl App {
             self.nodes.clear();
             self.prefs.selected.clear();
         }
-        let usage = self.api.get(&s, "usage").unwrap_or(Value::Null);
+        let usage = match self.api.get(&s, "usage") {
+            Ok(v) => v,
+            Err(e) if e.downcast_ref::<ApiStatus>().is_some_and(|s| s.0 == 401) => return Err(e),
+            Err(_) => self
+                .cache
+                .as_ref()
+                .filter(|c| c.email == email)
+                .map(|c| c.usage.clone())
+                .unwrap_or(Value::Null),
+        };
         let new = self.api.nodes(&s, &member)?;
         let old = self
             .resume
@@ -347,6 +363,26 @@ impl App {
         Ok(())
     }
     pub fn tick(&mut self) {
+        if let Some(receiver) = &self.initial_update {
+            match receiver.try_recv() {
+                Ok(update) => {
+                    self.initial_update = None;
+                    if self.prefs.updates
+                        && version(&text(&update, "version"))
+                            > version(env!("CARGO_PKG_VERSION").split('-').next().unwrap())
+                    {
+                        self.message = format!(
+                            "发现原生客户端 {}，可在设置中下载更新。",
+                            text(&update, "version")
+                        );
+                        self.update = Some(update);
+                        self.emit();
+                    }
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.initial_update = None,
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
         if self.was_connected && !self.active() {
             let _ = self.runtime.lock().unwrap().stop();
             self.was_connected = false;
@@ -382,7 +418,14 @@ impl App {
     pub fn initialize(&mut self) {
         self.emit();
         if self.prefs.updates {
-            self.update = self.api.native_version().ok();
+            let api = self.api.clone();
+            let (tx, rx) = mpsc::channel();
+            self.initial_update = Some(rx);
+            std::thread::spawn(move || {
+                if let Ok(update) = api.native_version() {
+                    let _ = tx.send(update);
+                }
+            });
         }
         if self.session.is_some() {
             self.handle(Action {

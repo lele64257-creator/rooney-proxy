@@ -235,7 +235,7 @@ pub fn parse_nodes(raw: &str, explicit_pool: Option<&str>) -> Result<Vec<Node>> 
             bail!("订阅节点数量过多")
         }
     }
-    if result.is_empty() {
+    if result.is_empty() && !rows.is_empty() {
         bail!("没有支持的节点，当前支持 Reality TCP 和 Hysteria 2")
     }
     Ok(result)
@@ -279,10 +279,11 @@ pub fn configuration(p: &Preferences, node: &Node) -> Result<Value> {
     )
 }
 pub fn replacement(nodes: &[Node], old: &Node) -> Option<usize> {
-    nodes
-        .iter()
-        .position(|n| n.same_endpoint(old))
-        .or_else(|| nodes.iter().position(|n| n.pool == old.pool))
+    nodes.iter().position(|n| n.same_endpoint(old)).or_else(|| {
+        nodes
+            .iter()
+            .position(|n| n.pool == old.pool && n.config["type"] == old.config["type"])
+    })
 }
 
 #[cfg(test)]
@@ -330,6 +331,54 @@ proxies:
         assert_eq!(n[0].config["reality-opts"]["support-x25519mlkem768"], true);
         assert_eq!(n[1].config["obfs-password"], "fixture");
         assert_eq!(n[1].config["skip-cert-verify"], false);
+    }
+    #[test]
+    fn replacement_keeps_protocol_and_pool() {
+        let old = Node {
+            pool: "home".into(),
+            config: json!({"type":"vless","server":"old.invalid","port":443,"uuid":"old"}),
+        };
+        let wrong_pool = Node {
+            pool: "ordinary".into(),
+            config: old.config.clone(),
+        };
+        let wrong_type = Node {
+            pool: "home".into(),
+            config: json!({"type":"hysteria2","server":"other.invalid","port":443,"password":"fixture"}),
+        };
+        let correct = Node {
+            pool: "home".into(),
+            config: json!({"type":"vless","server":"new.invalid","port":443,"uuid":"new"}),
+        };
+        assert_eq!(
+            replacement(&[wrong_pool.clone(), wrong_type.clone()], &old),
+            None
+        );
+        assert_eq!(
+            replacement(&[wrong_pool, wrong_type, correct], &old),
+            Some(2)
+        );
+    }
+    #[test]
+    fn empty_subscription_is_distinct_from_unsupported() {
+        assert!(parse_nodes("proxies: []", None).unwrap().is_empty());
+        assert!(parse_nodes("proxies: [{name: unsupported, type: unknown}]", None).is_err());
+    }
+    #[test]
+    fn cache_expires_and_rejects_future_timestamps() {
+        let mut cache = Cached {
+            verified_at: now(),
+            email: String::new(),
+            origin: SITES[0].into(),
+            nodes: vec![],
+            member: Value::Null,
+            usage: Value::Null,
+        };
+        assert!(cache.valid());
+        cache.verified_at = now() - 86400;
+        assert!(!cache.valid());
+        cache.verified_at = now() + 600;
+        assert!(!cache.valid());
     }
     #[test]
     fn rejects_rule_injection() {
