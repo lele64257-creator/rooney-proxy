@@ -6,7 +6,7 @@
 
 - 本地连接、节点、商店、订单、账号、规则、设置、日志七个页面；商店和收款码直接读取 JSON API 和图片数据。
 - 会话、节点缓存和偏好在 Windows 使用当前用户 DPAPI 加密保存。退出登录清除会话与节点。完整验证后可离线连接 24 小时；过期断开，每五分钟重试验证，只在原流量池恢复，不混用月套餐和不计时。
-- 继续使用 Mihomo 1.19.36，安装包内含校验过的官方内核 ZIP、对应源码和 GPL 许可证。连接不需要再联网下载内核。
+- Windows x64 构建静态链接 VC 运行库，并检查实际 EXE 导入表，拒绝需要额外 VC 或 WebView DLL 的安装包。继续使用 Mihomo 1.19.36，安装包内含校验过的官方内核 ZIP、对应源码和 GPL 许可证。连接不需要再联网下载内核。
 - 连接、模式和节点切换遵循 4.9.0 的停止/启动与失败恢复逻辑，不包含已撤回的 4.0.4 策略组热切换。TUN 仍需用户以管理员身份运行。
 - 系统代理保存原设置，通过独立守护进程在客户端异常结束后尝试恢复；其他应用接管的代理不会被覆盖。Mihomo 绑定 Windows Job Object，在客户端结束时退出。
 - 统一延迟由独立内核测量，不修改当前系统代理/TUN。成功绿色，失败红色 timeout。当前原生实现串行逐个测速，可取消；网络请求有超时，取消不等于立即终止已经发出的网络请求。
@@ -15,7 +15,7 @@
 
 ## 构建
 
-Windows 安装 Rust stable 与 NSIS，执行 `native/build.ps1`。它运行 Rust 测试、编译 Slint 界面、校验并打包离线内核，然后生成 `dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe`。
+Windows 安装 Rust stable、Python 3 与 NSIS，执行 `native/build.ps1`。它运行 Rust 测试、编译 Slint 界面、校验并打包离线内核，然后生成 `dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe`。
 
 本机开发可运行 `cargo test --manifest-path native/Cargo.toml` 与 `cargo run --manifest-path native/Cargo.toml`。非 Windows 平台仅用于界面和逻辑测试，不会修改系统代理或启动 Windows 内核。正式 Windows 构建由 `.github/workflows/native-windows.yml` 验证；构建通过不代表真实节点、TUN 与系统恢复已完成实机验收。
 

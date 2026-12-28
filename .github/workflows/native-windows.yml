@@ -26,6 +26,7 @@ jobs:
             ~/.cargo/git
             native/target
           key: native-win-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: native-win-
       - name: Test authorization bridge
         run: python -B native/server/test_native_auth.py
       - name: Install NSIS

@@ -23,6 +23,8 @@ cargo test --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust or Mihomo configuration tests failed' }
 cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
+python check-runtime.py target/release/rooney-proxy-native.exe
+if ($LASTEXITCODE -ne 0) { throw 'Standalone runtime dependency check failed' }
 Copy-Item target/release/rooney-proxy-native.exe "$package/RooneyProxyNative.exe"
 Expand-Archive "$package/Mihomo-source.zip" target/core-source -Force
 Copy-Item target/core-source/mihomo-1.19.36/LICENSE "$package/Mihomo-LICENSE.txt"
