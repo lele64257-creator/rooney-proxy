@@ -16,7 +16,7 @@ Expand-Archive "$package/Mihomo.zip" target/core-test -Force
 $core=Join-Path $PSScriptRoot 'target/core-test/mihomo-windows-amd64-compatible.exe'
 if ((Get-FileHash $core).Hash.ToLower() -ne 'b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b') { throw 'Mihomo executable checksum mismatch' }
 $env:MIHOMO=$core
-cargo test --release --locked
+cargo test --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust or Mihomo configuration tests failed' }
 cargo build --release --locked
 if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }

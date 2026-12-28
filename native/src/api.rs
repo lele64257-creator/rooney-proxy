@@ -199,6 +199,9 @@ impl Api {
                 std::thread::sleep(Duration::from_millis(200));
             }
             let response=self.client.post(format!("{origin}/api/client/auth/token")).header(ORIGIN,&origin).json(&json!({"request_id":request_id,"device_code":device_code,"code_verifier":verifier})).send()?;
+            if cancel.load(Ordering::Relaxed) {
+                bail!("已取消登录");
+            }
             let status = response.status().as_u16();
             let cookie = response
                 .headers()
@@ -232,6 +235,9 @@ impl Api {
                 }
                 let session = Session { origin, token };
                 self.get(&session, "me")?;
+                if cancel.load(Ordering::Relaxed) {
+                    bail!("已取消登录");
+                }
                 return Ok(session);
             }
         }

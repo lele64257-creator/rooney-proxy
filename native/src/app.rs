@@ -329,7 +329,12 @@ impl App {
             .start(&self.prefs, &node, &self.cancel)?;
         self.message = "代理中，正在验证节点连接…".into();
         self.emit();
-        engine::probe(self.prefs.port, &self.cancel)?;
+        let probe = engine::probe(self.prefs.port, &self.cancel);
+        if self.cancel.load(Ordering::Relaxed) {
+            self.runtime.lock().unwrap().stop()?;
+            bail!("已取消连接");
+        }
+        probe?;
         self.message = "节点连接验证通过。".into();
         Ok(())
     }
@@ -475,10 +480,12 @@ impl App {
                 self.sync()?;
             }
             "logout" => {
-                if let Some(s) = &self.session {
+                let session = self.session.clone();
+                self.clear_session();
+                self.emit();
+                if let Some(s) = &session {
                     let _ = self.api.post(s, "logout", json!({}));
                 }
-                self.clear_session();
                 self.message = "已退出登录，本地节点和会话已清除。".into();
             }
             "sync" | "account" => {
