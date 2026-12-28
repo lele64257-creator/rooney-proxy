@@ -67,12 +67,12 @@ sealed partial class ProxyApp {
             try{
                 Engine.Stop();var picked=nodes[prefs.node];
                 Report("正在切换 TUN 模式…");
-                await Task.Run(()=>Engine.Start(prefs,picked));
+                await Task.Run(()=>Engine.Start(prefs,picked,nodes));
                 ProbeConnection(++connectionSerial);
             }catch(Exception error){failure=error;}
             if(failure!=null){
                 prefs=previousPrefs;Engine.Save("settings",Engine.Json(prefs));
-                try{if(!Engine.Active){var picked=nodes[prefs.node];await Task.Run(()=>Engine.Start(prefs,picked));}}catch{}
+                try{if(!Engine.Active){var picked=nodes[prefs.node];await Task.Run(()=>Engine.Start(prefs,picked,nodes));}}catch{}
                 throw failure;
             }
         }

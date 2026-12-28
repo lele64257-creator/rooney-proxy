@@ -24,7 +24,7 @@ sealed partial class ProxyApp {
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
         q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.3";q.Accept="application/json";
+        q.UserAgent="RooneyProxy/4.0.4";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){
@@ -67,7 +67,7 @@ sealed partial class ProxyApp {
         // All callers use these fixed member routes. Reject redirects and injected paths.
         if(!new[]{"catalog","orders","purchase","traffic/purchase","orders/report","orders/cancel"}.Contains(path.Split('?')[0])||path.Contains("#")||path.Contains("\r")||path.Contains("\n"))throw new InvalidOperationException();
         var config="silent\nshow-error\nhttp1.1\nproto = \"=https\"\nproxy = \"\"\nnoproxy = \"*\"\nconnect-timeout = 8\nmax-time = 30\nmax-filesize = 4194304\n"+
-            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.3\"\n"+
+            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.4\"\n"+
             "header = \"Accept: application/json\"\nheader = "+CurlValue("Cookie: "+CookieName+"="+session)+"\n"+
             "write-out = \"\\n%{http_code}\\n%{content_type}\"\n";
         if(payload!=null)config+="request = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = "+CurlValue("Origin: "+origin)+"\ndata-binary = "+CurlValue(Engine.Json(payload))+"\n";

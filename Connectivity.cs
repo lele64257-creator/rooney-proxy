@@ -8,6 +8,22 @@ using System.Threading.Tasks;
 static class Connectivity {
     // Public fixed test URLs only. Never pass node credentials or subscription URLs to a child process.
     static readonly string[] Endpoints={"https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"};
+    public static bool Ready(int port){
+        try{
+            using(var tcp=new TcpClient()){
+                var pending=tcp.BeginConnect(IPAddress.Loopback,port,null,null);
+                using(var wait=pending.AsyncWaitHandle){if(!wait.WaitOne(400))return false;}
+                tcp.EndConnect(pending);
+                using(var stream=tcp.GetStream()){
+                    stream.ReadTimeout=400;stream.WriteTimeout=400;
+                    stream.Write(new byte[]{5,1,0},0,3);
+                    var reply=new byte[2];int read=0,count;
+                    while(read<2&&(count=stream.Read(reply,read,2-read))>0)read+=count;
+                    return read==2&&reply[0]==5&&reply[1]==0;
+                }
+            }
+        }catch(SocketException){return false;}catch(IOException){return false;}
+    }
     static string Curl(string executable,int port,string endpoint){
         var start=new ProcessStartInfo(executable,
             "-q --silent --show-error --http1.1 --noproxy \"\" --proxy http://127.0.0.1:"+port+

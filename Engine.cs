@@ -19,6 +19,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 class Preferences {
     public bool startup=false,silent=false,tun=false,ipv6=false;
     public bool updates=true,refresh=true,systemProxy=true;
+    public bool closeConnections=false;
     public int mode=0,node,port=7897;
     public string selected="";
     public string[] rules=new string[0],perfect=new string[0];
@@ -76,7 +77,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.3";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/4.0.4";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -213,6 +214,16 @@ static class Engine {
             {"dns",new Map{{"enable",prefs.tun},{"ipv6",prefs.ipv6},{"enhanced-mode","fake-ip"},{"proxy-server-nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}},{"nameserver",new[]{"https://dns.alidns.com/dns-query","https://doh.pub/dns-query"}}}},
             {"tun",new Map{{"enable",prefs.tun},{"inet6-address",prefs.ipv6?new[]{"fdfe:dcba:9876::1/126"}:new string[0]},{"device","RooneyProxy"},{"stack","mixed"},{"auto-route",true},{"strict-route",true},{"auto-detect-interface",true},{"dns-hijack",new[]{"any:53"}}}}};
     }
+    static Map LiveConfiguration(Preferences prefs,Map picked,List<Map> candidates,int controlPort,string secret){
+        var config=Configuration(prefs,picked);
+        int selected=candidates.FindIndex(n=>Object.ReferenceEquals(n,picked));
+        if(selected<0)throw new InvalidDataException();
+        config["proxies"]=candidates.Select((node,i)=>{var copy=new Map(node);copy.Remove("_pool");copy["name"]="route-"+i;return copy;}).ToArray();
+        var choices=new[]{"route-"+selected}.Concat(Enumerable.Range(0,candidates.Count).Where(i=>i!=selected).Select(i=>"route-"+i)).ToArray();
+        config["proxy-groups"]=new[]{new Map{{"name","PROXY"},{"type","select"},{"proxies",choices}}};
+        config["external-controller"]="127.0.0.1:"+controlPort;config["secret"]=secret;
+        return config;
+    }
     static bool AdapterUp(){
         return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(
             n=>n.Name=="RooneyProxy" && n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up);
@@ -236,10 +247,44 @@ static class Engine {
         if(!AssignProcessToJobObject(job,process.Handle))throw new System.ComponentModel.Win32Exception();
     }
     static volatile bool closing;
+    static int livePort;
+    static string liveSecret;
+    static string[] liveNodes=new string[0];
+    static string Signature(Map node){var copy=new Map(node);copy.Remove("name");return Hash(Encoding.UTF8.GetBytes(Json(copy)));}
+    public static bool CanSwitch(Map node){return node!=null&&Active&&livePort>0&&Array.IndexOf(liveNodes,Signature(node))>=0;}
+    public static void Switch(Map node,bool closeConnections=false){
+        if(!CanSwitch(node))throw new StartFailure("节点配置已更新，需要重新连接后切换。");
+        int port=livePort;string secret=liveSecret;
+        string selected="route-"+Array.IndexOf(liveNodes,Signature(node));
+        Func<string> current=()=>Convert.ToString(new JavaScriptSerializer().Deserialize<Map>(Controller(port,secret,"/proxies/PROXY",3000))["now"]);
+        string before=current();
+        if(before==selected)return;
+        try{
+            Controller(port,secret,"/proxies/PROXY",3000,null,"PUT",Json(new {name=selected}));
+            if(current()!=selected)throw new InvalidOperationException();
+        }catch{
+            // A lost PUT reply can still mean success. Confirm before rolling back.
+            bool confirmed=false;
+            try{confirmed=current()==selected;}catch{}
+            if(!confirmed){
+                try{
+                    Controller(port,secret,"/proxies/PROXY",3000,null,"PUT",Json(new {name=before}));
+                    if(current()!=before)throw new InvalidOperationException();
+                }catch{Stop();throw new StartFailure("节点切换状态无法确认，已断开，请重新连接。");}
+                throw new StartFailure("节点切换失败，已恢复原节点。");
+            }
+        }
+        if(closeConnections){
+            try{Controller(port,secret,"/connections",3000,null,"DELETE");}
+            catch{Note("switch","new node selected; closing old connections failed");}
+        }
+        Note("switch","strategy group changed; core and TUN retained");
+    }
     public static bool Active {get{return child!=null&&!child.HasExited;}}
     public static void Stop(bool quit=false){
         if(quit)closing=true;
         Interlocked.Increment(ref startupId);
+        livePort=0;liveSecret=null;liveNodes=new string[0];
         Exception proxyError=null;
         try{SystemProxy.Restore();}catch(Exception e){proxyError=e;}
         var p=child;
@@ -265,7 +310,7 @@ static class Engine {
             listener.Start();int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
             var secret=Guid.NewGuid().ToString("N");
             var proxies=nodes.Select((node,i)=>{var copy=new Map(node);copy.Remove("_pool");copy["name"]="probe-"+i;return copy;}).ToArray();
-            var config=new Map{{"mixed-port",0},{"allow-lan",false},{"ipv6",false},{"mode","rule"},
+            var config=new Map{{"mixed-port",0},{"allow-lan",false},{"ipv6",false},{"mode","rule"},{"unified-delay",true},
                 {"external-controller","127.0.0.1:"+port},{"secret",secret},{"proxies",proxies},
                 {"rules",new[]{"MATCH,DIRECT"}},{"tun",new Map{{"enable",false}}},{"dns",new Map{{"enable",false}}}};
             var file=Path.Combine(dir,"config.json");
@@ -289,16 +334,11 @@ static class Engine {
                     tasks.Add(System.Threading.Tasks.Task.Run(()=>{
                         int delay=-1;string issue="";
                         try{
-                            for(int sample=0;sample<2&&!closing&&!cancelled();sample++){
-                                try{
-                                    var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&expected=204&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500,()=>closing||cancelled());
-                                    var data=new JavaScriptSerializer().Deserialize<Map>(body);
-                                    if(data==null||!data.ContainsKey("delay")||data["delay"]==null)throw new InvalidOperationException();
-                                    int value=Convert.ToInt32(data["delay"]);
-                                    if(value>=0&&(delay<0||value<delay))delay=value;
-                                }catch(WebException){if(sample==1&&delay<0)throw;}
-                                if(sample==0&&!closing&&!cancelled())Thread.Sleep(100);
-                            }
+                            var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&expected=204&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500,()=>closing||cancelled());
+                            var data=new JavaScriptSerializer().Deserialize<Map>(body);
+                            if(data==null||!data.ContainsKey("delay")||data["delay"]==null)throw new InvalidOperationException();
+                            delay=Convert.ToInt32(data["delay"]);
+                            if(delay<0)delay=-1;
                         }catch(OperationCanceledException){return;}
                         catch(WebException error){
                             issue="节点连接失败或超时";
@@ -324,10 +364,15 @@ static class Engine {
             try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
-    static string Controller(int port,string secret,string path,int timeout,Func<bool> cancelled=null){
+    static string Controller(int port,string secret,string path,int timeout,Func<bool> cancelled=null,string method="GET",string body=null){
         var request=(HttpWebRequest)WebRequest.Create("http://127.0.0.1:"+port+path);
         request.Proxy=null;request.Headers["Authorization"]="Bearer "+secret;
         request.Timeout=timeout;request.ReadWriteTimeout=timeout;request.AllowAutoRedirect=false;request.KeepAlive=false;
+        request.Method=method;
+        if(body!=null){
+            var bytes=Encoding.UTF8.GetBytes(body);request.ContentType="application/json";request.ContentLength=bytes.Length;
+            using(var output=request.GetRequestStream())output.Write(bytes,0,bytes.Length);
+        }
         var pending=request.BeginGetResponse(null,null);
         using(var wait=pending.AsyncWaitHandle){
             var watch=Stopwatch.StartNew();
@@ -365,7 +410,7 @@ static class Engine {
             }finally{if(!process.HasExited){process.Kill();process.WaitForExit(1500);}}
         }
     }
-    public static void Start(Preferences prefs,Map proxy){
+    public static void Start(Preferences prefs,Map proxy,List<Map> candidates=null){
         prefs.Validate();
         Directory.CreateDirectory(Root);
         CheckPort(prefs.port);
@@ -390,21 +435,31 @@ static class Engine {
         };
         if(closing)return;
         var config=FileAt("active.json");
-        File.WriteAllText(config,Json(Configuration(prefs,proxy)),new UTF8Encoding(false));
+        candidates=candidates??new List<Map>{proxy};
+        var controlListener=new TcpListener(IPAddress.Loopback,0);controlListener.Start();
+        int controlPort=((IPEndPoint)controlListener.LocalEndpoint).Port;controlListener.Stop();
+        string secret=Guid.NewGuid().ToString("N");
+        File.WriteAllText(config,Json(LiveConfiguration(prefs,proxy,candidates,controlPort,secret)),new UTF8Encoding(false));
         try{
             if(closing)return;
             ValidateCore(exe,config);
-            if(closing)return;
+            if(closing||serial!=startupId)throw new OperationCanceledException();
             child=Process.Start(new ProcessStartInfo(exe,"-d \""+Root+"\" -f \""+config+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root,RedirectStandardOutput=true,RedirectStandardError=true});
             BindToClient(child);
             child.OutputDataReceived+=inspect;child.ErrorDataReceived+=inspect;
             child.BeginOutputReadLine();child.BeginErrorReadLine();
-            for(int i=0;i<300&&!closing&&Active;i++){
-                if(i>6&&(!prefs.tun||AdapterUp()))using(var client=new TcpClient()){
-                    try{client.Connect(IPAddress.Loopback,prefs.port);if(prefs.systemProxy)SystemProxy.Enable(prefs.port);Note("startup",prefs.tun?"core and TUN ready":"core listener ready");return;}catch(SocketException){}
+            var startupWatch=Stopwatch.StartNew();
+            for(int i=0;i<300&&!closing&&serial==startupId&&Active&&startupWatch.ElapsedMilliseconds<45000;i++){
+                if((!prefs.tun||AdapterUp())&&Connectivity.Ready(prefs.port)){
+                    try{Controller(controlPort,secret,"/version",500);}catch(WebException){Thread.Sleep(100);continue;}
+                    if(closing||serial!=startupId||!Active)throw new OperationCanceledException();
+                    liveSecret=secret;liveNodes=candidates.Select(Signature).ToArray();livePort=controlPort;
+                    if(prefs.systemProxy)SystemProxy.Enable(prefs.port);
+                    Note("startup",prefs.tun?"proxy handshake and TUN ready":"proxy handshake ready");return;
                 }
                 Thread.Sleep(150);
             }
+            if(closing||serial!=startupId)throw new OperationCanceledException();
             if(child!=null&&child.HasExited)child.WaitForExit();
             throw new StartFailure(reason??(!Active?"Mihomo 提前退出 · "+(child==null?"已停止":child.ExitCode.ToString()):prefs.tun&&!AdapterUp()?"TUN 网卡启动超时。":"等待端口 "+prefs.port+" 监听超时。"));
         }catch(System.ComponentModel.Win32Exception ex){Stop();throw new StartFailure("Windows 无法启动 Mihomo · 错误码 "+ex.NativeErrorCode);}

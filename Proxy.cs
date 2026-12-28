@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("4.0.3.0")]
-[assembly: AssemblyInformationalVersion("4.0.3")]
+[assembly: AssemblyVersion("4.0.4.0")]
+[assembly: AssemblyInformationalVersion("4.0.4")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -47,7 +47,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 4.0.3";
+        Text="Rooney's Proxy · 4.0.4";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -173,11 +173,15 @@ sealed partial class ProxyApp:Form{
                 var next=json.Deserialize<Preferences>(Engine.Json(prefs));
                 if(action=="selectNode"){next.node=choice;next.selected=NodeKey(nodes[choice]);}else next.mode=choice;
                 var old=prefs;var oldNode=old.node<nodes.Count?nodes[old.node]:null;bool active=Engine.Active;
-                Exception switchError=null;
+                Exception switchError=null;bool hot=false;
                 if(active){
                     connectionSerial++;Report("正在切换代理配置…");
                     var picked=nodes[next.node];
-                    try{Engine.Stop();await Task.Run(()=>Engine.Start(next,picked));}
+                    try{
+                        hot=action=="selectNode"&&Engine.CanSwitch(picked);
+                        if(hot)await Task.Run(()=>Engine.Switch(picked,next.closeConnections));
+                        else{Engine.Stop();await Task.Run(()=>Engine.Start(next,picked,nodes));}
+                    }
                     catch(Exception error){switchError=error;}
                 }
                 if(active&&!Fresh(verifiedTicks,DateTime.UtcNow.Ticks)){Engine.Stop();throw new Engine.StartFailure("订阅已过期，请刷新节点。");}
@@ -187,7 +191,11 @@ sealed partial class ProxyApp:Form{
                 }
                 if(switchError!=null){
                     if(active){
-                        try{Engine.Stop();await Task.Run(()=>Engine.Start(old,oldNode));ProbeConnection(++connectionSerial);}
+                        try{
+                            if(hot&&Engine.CanSwitch(oldNode))await Task.Run(()=>Engine.Switch(oldNode));
+                            else{Engine.Stop();await Task.Run(()=>Engine.Start(old,oldNode,nodes));}
+                            ProbeConnection(++connectionSerial);
+                        }
                         catch{throw new Engine.StartFailure("切换失败，原节点恢复失败，请重新连接。");}
                     }
                     throw new Engine.StartFailure(active?"切换失败，已恢复原节点。":"选择保存失败，请重试。");
@@ -265,9 +273,9 @@ sealed partial class ProxyApp:Form{
                 }
                 Report("正在检查本地端口和 Mihomo 内核…");
                 var picked=nodes[prefs.node];
-                await Task.Run(()=>Engine.Start(prefs,picked));
+                await Task.Run(()=>Engine.Start(prefs,picked,nodes));
                 if(nodes.Count==0){Engine.Stop();status="订阅已过期。";return;}
-                status="内核已启动 · "+(prefs.tun?"TUN 已开启":SystemProxy.Enabled?"系统代理已开启":"系统代理未开启")+"，正在检测节点…";
+                status="代理中 · "+(prefs.tun?"TUN 已开启":SystemProxy.Enabled?"系统代理已开启":"系统代理未开启")+"，正在检测节点…";
                 ProbeConnection(++connectionSerial);
             }else if(action=="check"){
                 status=await DownloadUpdate();
