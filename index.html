@@ -2,7 +2,7 @@
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Rooney's Proxy · 4.0.0</title>
+<title>Rooney's Proxy · 4.0.1</title>
 <style>
 *{box-sizing:border-box}body{--bg:#fafaf9;--paper:#fff;--ink:#161616;--muted:#686868;--line:#dededb;--soft:#efefed;margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'Segoe UI','Microsoft YaHei UI',sans-serif;display:grid;grid-template-columns:192px 1fr;min-height:100vh}
 body.dark{--bg:#111;--paper:#1b1b1b;--ink:#f6f6f4;--line:#363636;--muted:#b4b4b4;--soft:#292929}
@@ -14,12 +14,12 @@ nav button{display:flex;align-items:center;gap:15px;width:100%;margin-bottom:8px
 small,.muted{color:var(--muted);font-size:13px;font-weight:400}.end{margin-top:auto}.row,header{display:flex;justify-content:space-between;align-items:center;gap:12px}.stack{display:grid;gap:14px}.tag{border:1px solid var(--line);border-radius:30px;padding:5px 12px;font-size:12px;font-weight:600}
 main{width:100%;max-width:1050px;margin:0 auto;padding:32px 5%}h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:18px}header{margin-bottom:24px}.panel,dialog{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:23px;color:inherit}
 .hero{text-align:center;position:relative;overflow:hidden;padding:22px;background-image:radial-gradient(var(--line) .8px,transparent 1px);background-size:17px 17px}
-.globe{width:340px;height:230px;display:grid;place-items:center;position:relative;margin:auto}.globe>svg{position:absolute;inset:0;width:100%;height:100%;color:var(--muted);opacity:.3;stroke-width:.85}
-#power{position:relative;border-radius:50%;width:112px;height:112px;display:grid;place-items:center;background:var(--ink);color:var(--paper);box-shadow:0 0 0 9px var(--paper),0 0 0 10px var(--line),0 14px 35px #0002;transition:transform .2s}#power:hover{transform:scale(1.05)}#power.on{background:var(--paper);color:var(--ink);border:2px solid var(--ink)}
+.power-wrap{height:230px;display:grid;place-items:center;margin:auto}
+#power{position:relative;border-radius:50%;width:112px;height:112px;display:grid;place-items:center;background:#c93434;color:#fff;box-shadow:0 0 0 9px var(--paper),0 0 0 10px var(--line),0 14px 35px #0002;transition:transform .2s}#power:hover{transform:scale(1.05)}#power.on{background:#16834b;color:#fff;border:2px solid #16834b}
 .switch{display:inline-flex;background:var(--soft);padding:4px;border-radius:12px}.switch button{font-size:13px;padding:7px 21px}.switch .active{background:var(--paper);color:var(--ink);box-shadow:0 1px 5px #0001}
 .route{width:100%;text-align:left;background:var(--paper);margin:18px auto 0;border:1px solid var(--line);padding:14px 17px}.route.selected{border-color:var(--ink)}.route b{margin-right:auto}.route small{display:block;margin-top:2px}.badge{font:700 13px 'Segoe UI';border-radius:10px;padding:12px;background:var(--soft)}.cards{display:grid;grid-template-columns:1fr 1fr;gap:15px}.price{font:600 32px 'Segoe UI';letter-spacing:-1px}.track{background:var(--soft);height:6px;border-radius:8px;margin-top:15px;overflow:hidden}.track div{background:var(--ink);height:100%}
 dialog{width:400px;padding:28px}dialog::backdrop{background:#0006}dialog p{margin:16px 0}.order{padding:13px 0;border-top:1px solid var(--line)}.note{font-size:12px;color:var(--muted);margin:14px 4px}.plans{grid-template-columns:repeat(3,1fr)}.plans .panel{padding:18px}
-@media(max-width:900px){body{grid-template-columns:163px 1fr}main{padding:22px}.plans{grid-template-columns:1fr}.logo svg{width:120px}.globe{height:200px}}
+@media(max-width:900px){body{grid-template-columns:163px 1fr}main{padding:22px}.plans{grid-template-columns:1fr}.logo svg{width:120px}.power-wrap{height:200px}}
 input,select{border:1px solid var(--line);padding:10px;border-radius:8px;background:var(--paper);color:inherit;font:inherit}input:not([type=checkbox]){flex:1;min-width:0}input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink)}button:disabled,select:disabled,input:disabled{opacity:.5;cursor:default}aside{overflow:auto}.route b{overflow-wrap:anywhere}.order b{overflow-wrap:anywhere}
 .mode-bar{display:flex;justify-content:center;align-items:stretch;gap:8px}
 .mode-bar .switch{height:44px;align-items:center}
@@ -31,28 +31,31 @@ input,select{border:1px solid var(--line);padding:10px;border-radius:8px;backgro
 .alert div{flex:1;overflow-wrap:anywhere}.alert b{display:block;font-size:17px}.alert button{background:transparent;color:inherit;border:1px solid currentColor;white-space:nowrap}
 #portHint{min-height:24px;font-weight:600}#mixedPort{width:100%;font-size:20px;padding:10px}dialog .row{flex-wrap:wrap}
 @media(prefers-color-scheme:dark){.alert{background:#431c20;color:#ffdeda}}
+.test-node{flex-shrink:0;white-space:nowrap;min-width:64px}.route{min-width:0}.route>small{max-width:160px;text-align:right;overflow-wrap:anywhere}#logLines{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;font:12px/1.9 Consolas,monospace;background:var(--soft);border-radius:10px;padding:18px;margin:0}
 </style>
 <aside>
 <div class="logo"><svg viewBox="0 0 180 68" aria-label="Rooney's" style="stroke-width:2.1"><path d="M5 28C-8 20 66 -7 75 10S27 32 24 31Q42 29 61 40M52 14Q20 44 15 54M70 25c-13 5-12 16 0 6s-7-7 5-5l10-1c-13 3-12 15 0 5s-6-6 6-5l8-2-10 10q23-18 15-8t14-2c-11-5-19 19 8-2q-20 21 15-1c-30 43-55 53-43 34s48-36 59-32M39 50Q87 33 139 29M161 6l-4 6M176 20q-18 3-6 8t-9 6"/></svg>PROXY</div>
-<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v4.0.0</div></div>
+<nav></nav><div class="end"><button id="theme">◐　深色模式</button><div class="note">Windows x64 · v4.0.1</div></div>
 </aside>
 <main></main><dialog></dialog>
 <script>
 const $=q=>document.querySelector(q)
 let routes=[['洛杉矶 · USA2','Reality',128],['洛杉矶 · USA2','Hysteria 2',137],['美国 · USA1','Reality',152],['美国 · USA1','Hysteria 2',148],['美国家宽 · PureIP','Reality',169]]
 const plans=[['轻量套餐',15,'9.90'],['流媒体 + 轻度 AI',40,'19.90'],['大流量套餐',60,'35.90'],['家宽 IP',10,'15.00'],['家宽 IP',30,'28.80'],['家宽 IP',50,'66.60']]
-const pages=['连接','节点','商店','我的','规则','设置']
+const pages=['连接','节点','商店','我的','规则','设置','日志']
 const icons=['M12 2v9 M6 5a9 9 0 1 0 12 0','M3 12h4l3-8 4 16 3-8h4','M4 7h16l1 14H3z M8 9V6a4 4 0 0 1 8 0v3','M7 7a5 5 0 1 0 10 0 5 5 0 1 0-10 0 M3 21a9 7 0 0 1 18 0','M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M9 17v4','M12 3a9 9 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0']
+icons.push('M4 5h16M4 10h16M4 15h10M4 20h12')
 const icon=(i,n=20)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'
 let page=0,node=0,on=false,mode=0,home=0,pay=0,orders=[]
 const host=window.chrome?.webview
 let account=null
 let prefs={port:7897,startup:false,silent:false,refresh:true,updates:true,systemProxy:true,tun:false,ipv6:false,rules:[],perfect:[]},notice='',busy=false
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let portal='',queuedShop=false,resuming=false,testing=false
+let portal='',queuedShop=false,resuming=false,testing=false,logLines=[]
 if(host){
  routes=[]
  host.addEventListener('message',({data})=>{
+  if(data.kind==='logs'){logLines=Array.isArray(data.lines)?data.lines:[];if(page===6)updateLogs();return}
   testing=!!data.testing;resuming=!!data.resuming;account=data.account;prefs=data.prefs;node=prefs.node;mode=prefs.mode;on=data.on;busy=data.busy;notice=data.message
   if(!busy)portal=''
   if($('#mixedPort')&&$('dialog').open&&!busy){
@@ -60,7 +63,7 @@ if(host){
    else if(portPending){$('#portHint').textContent=notice;$('#portHint').style.color=notice.endsWith(' 可用')?'':'#d54339'}
    portPending=false
   }
-  routes=data.nodes.map(([name,type],i)=>[name.replace(/dmit/ig,'USA2'),({vless:'VLESS TCP',hysteria2:'Hysteria 2',hysteria:'Hysteria',vmess:'VMess',trojan:'Trojan',ss:'Shadowsocks'})[type]||String(type),data.delays?.[i]])
+  routes=data.nodes.map(([name,type],i)=>[name.replace(/dmit/ig,'USA2'),({vless:'VLESS TCP',hysteria2:'Hysteria 2',hysteria:'Hysteria',vmess:'VMess',trojan:'Trojan',ss:'Shadowsocks'})[type]||String(type),data.delays?.[i],data.errors?.[i]||''])
   render()
   if(!busy&&queuedShop){queuedShop=false;if(account&&page===2)send('shop')}
  })
@@ -113,7 +116,7 @@ function banner(){
  return `<section class="alert" role="alert"><div><b>⚠ ${retry?'同步提醒':'请注意'}</b>${safe(notice)}</div>${retry?'<button id="retrySync" onclick="send(&quot;sync&quot;)">重新同步</button>':''}<button id="dismissAlert" aria-label="关闭提示" onclick="notice=String();render()">×</button></section>`
 }
 function settings(){
- return '<section class="panel stack"><h2>本地代理</h2>'+setting('systemProxy','系统代理','连接后将浏览器等应用接入代理，断开时恢复原设置。')+'<div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 4.0.0</b><div><button id="diagnostics" onclick="send(\'diagnostics\')">连接诊断</button><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></div></section>'
+ return '<section class="panel stack"><h2>本地代理</h2>'+setting('systemProxy','系统代理','连接后将浏览器等应用接入代理，断开时恢复原设置。')+'<div class="row"><b>混合端口</b><button onclick="editPort()">'+(prefs.port||7897)+' ›</button></div><small>HTTP 和 SOCKS5 共用，断开后点击端口修改。</small></section><section class="panel stack"><h2>启动与更新</h2>'+setting('ipv6','IPv6 双栈','允许 IPv6 解析和连接，实际可用性取决于本地网络和节点。')+setting('startup','开机自启','登录 Windows 时启动')+setting('silent','静默启动','启动后隐藏到托盘，双击图标打开')+setting('updates','自动检查更新','每次启动检查一次，无需登录。登录后可下载安装包。')+setting('refresh','自动更新节点','启动时同步，运行期间每 24 小时刷新一次')+'</section><section class="panel row"><b>Rooney’s Proxy · 4.0.1</b><div><button id="diagnostics" onclick="go(6)">查看日志</button><button class="solid" id="checkUpdate" onclick="send(\'check\')">检查更新</button></div></section>'
 }
 const policies={DIRECT:'直连',PROXY:'代理',REJECT:'拦截'}
 function options(selected){return Object.entries(policies).map(([k,v])=>'<option value="'+k+'" '+(k===selected?'selected':'')+'>'+v+'</option>').join('')}
@@ -164,8 +167,11 @@ function nodePage(){
  const header=host?(account?'<section class="panel row"><b>我的订阅</b>'+command('sync','刷新节点')+'</section>':signIn()):''
  return header+'<section class="panel"><div class="row"><h2>可选节点 · '+routes.length+'</h2>'+(testing?'<button class="live" id="cancelTest" onclick="cancelTest()">停止测速</button>':'<button class="live" onclick="testNodes()">全部测速</button>')+'</div><small>HTTPS 连接延迟 · 毫秒（ms），包含代理握手；失败表示超时或不可用。</small>'+routes.map((r,i)=>route(i,true)).join('')+(routes.length?'':'<p class="note">暂无可用节点。</p>')+'</section>'
 }
+function updateLogs(){const el=$('#logLines'),text=logLines.length?logLines.join('\n'):'暂无连接日志。';if(el&&el.textContent!==text)el.textContent=text}
+function logPage(){return '<section class="panel stack"><div class="row"><h2>连接日志</h2><span class="tag">自动刷新 · 最近 200 条</span></div><small>记录连接、配置与测速结果，不显示节点凭据或订阅地址。</small><pre id="logLines" role="log" aria-live="off">'+safe(logLines.length?logLines.join('\n'):'暂无连接日志。')+'</pre></section>'}
 function tabs(names,value,fn){return '<div class="switch">'+names.map((s,i)=>'<button aria-pressed="'+(value===i)+'" class="live '+(value===i?'active':'')+'" onclick="'+fn+'='+i+';render()">'+s+'</button>').join('')+'</div>'}
 function go(i){
+ if(i===6&&host)host.postMessage(['logs',''])
  if(portal==='shop'&&i===2)return
  if(portal){host.postMessage(['leavePortal','']);portal=''}
  page=i;queuedShop=!!(host&&account&&i===2&&busy)
@@ -174,16 +180,17 @@ function go(i){
 }
 function route(i,picker=false){
  if(!routes[i])return '<button class="route" onclick="go(1)">查看节点　›</button>'
- const [name,type,ms]=routes[i]
- return '<div class="row"><button class="row route live '+(picker&&i===node?'selected':'')+'" onclick="'+(picker?'choose('+i+')':'go(1)')+'"><span class="badge" aria-label="节点">↗</span><b>'+safe(name)+'<small>'+safe(type)+'</small></b><small>'+(Number.isInteger(ms)?(ms<0?'连接失败':ms+' ms'):'未测速')+'</small>'+(picker&&i===node?'✓':'›')+'</button>'+(picker?'<button class="live" aria-label="测试 '+safe(name)+' 延迟" onclick="testNodes('+i+')">测速</button>':'')+'</div>'
+ const [name,type,ms,error]=routes[i]
+ return '<div class="row"><button class="row route live '+(picker&&i===node?'selected':'')+'" onclick="'+(picker?'choose('+i+')':'go(1)')+'"><span class="badge" aria-label="节点">↗</span><b>'+safe(name)+'<small>'+safe(type)+'</small></b><small>'+(Number.isInteger(ms)?(ms<0?safe(error||'连接失败'):ms+' ms'):'未测速')+'</small>'+(picker&&i===node?'✓':'›')+'</button>'+(picker?'<button class="live test-node" aria-label="测试 '+safe(name)+' 延迟" onclick="testNodes('+i+')">测速</button>':'')+'</div>'
 }
 function usage(title,total,left){return '<section class="panel"><div class="row"><b>'+title+'</b><small>剩余 / 总量</small></div><p style="margin-top:12px"><span class="price">'+left+'</span> / '+total+' GB</p><div class="track"><div style="width:'+(total?left/total*100:0)+'%"></div></div></section>'}
 const stats='<div class="cards">'+usage('普通流量',40,26.55)+usage('家宽 IP',10,8)+'</div>'
 function render(){
  $('nav').innerHTML=pages.map((s,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(i)+s+'</button>').join('')
  let body=''
- if(page===0)body='<section class="panel hero"><div class="mode-bar">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+'<label class="switch tun-toggle"><input id="tunToggle" type="checkbox" '+(prefs.tun?'checked':'')+' onchange="toggle(\'tun\',this.checked)">TUN 模式</label></div><div class="globe"><svg viewBox="-170 -115 340 230">'+[30,66,98,132,159].map(r=>'<ellipse rx="'+r+'" ry="105"/>').join('')+[0,32,66,89].map(r=>'<ellipse rx="159" ry="'+r+'"/>').join('')+'</svg><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · <button onclick="editPort()">127.0.0.1:'+(prefs.port||7897)+'</button>'):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel"><small>系统代理可接管浏览器等应用；TUN 虚拟网卡需要管理员权限。关闭窗口后继续在托盘运行。</small><br><small>已内置 Mihomo v1.19.36 和常用分流规则。</small></section>'
+ if(page===0)body='<section class="panel hero"><div class="mode-bar">'+tabs(['智能分流','全局代理'],mode,'mode').replace(/mode=(\d);render\(\)/g,'changeMode($1)')+'<label class="switch tun-toggle"><input id="tunToggle" type="checkbox" '+(prefs.tun?'checked':'')+' onchange="toggle(\'tun\',this.checked)">TUN 模式</label></div><div class="power-wrap"><button id="power" aria-label="连接开关" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="connect()">'+icon(0,46)+'</button></div><h2>'+(on?(host?'内核运行中':'已连接 · 模拟'):'未连接')+'</h2><small>'+(host?(prefs.tun?'TUN · 虚拟网卡':'本地代理 · <button onclick="editPort()">127.0.0.1:'+(prefs.port||7897)+'</button>'):'浏览器预览 · 模拟连接')+'</small>'+route(node)+'</section><section class="panel"><small>系统代理可接管浏览器等应用；TUN 虚拟网卡需要管理员权限。关闭窗口后继续在托盘运行。</small><br><small>已内置 Mihomo v1.19.36 和常用分流规则。</small></section>'
  if(page===1)body=nodePage()
+ if(page===6)body=logPage()
  if(page===4)body=rulePage()
  if(page===5)body=settings()
  if(page===2)body=host?shopPage():'<div>'+tabs(['普通套餐','家宽 IP'],home,'home')+'</div><div class="cards plans">'+plans.slice(home*3,home*3+3).map(([title,gb,price],i)=>'<section class="panel stack"><b>'+title+'</b><div><span class="price">¥'+price+'</span><small> / 月</small></div><p>'+gb+' GB 流量'+(!home&&i===2?'<br>赠 10 GB 家宽流量':'')+'</p><button class="solid" onclick="buy('+(home*3+i)+')">模拟购买</button></section>').join('')+'</div><small>预览价格仅作示例。模拟订单不会扣款或增加真实额度。</small>'

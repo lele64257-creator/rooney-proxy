@@ -1,4 +1,10 @@
-# Rooney’s Proxy · Windows x64 4.0.0
+# Rooney’s Proxy · Windows x64 4.0.1
+
+4.0.1 将商店调整为响应式套餐卡片，增加侧栏日志页（每两秒刷新最近 200 条），连接按钮关闭时为红色、开启时为绿色，并移除地球背景。托盘保留打开、连接/断开、TUN 和退出。设置内仍可调整系统代理。
+
+Reality 节点保留订阅的全局客户端指纹、节点指纹及混合密钥协商开关，缺少客户端指纹时使用 chrome。参考 [Mihomo TLS 配置](https://wiki.metacubex.one/config/proxies/tls/)。测速失败显示错误类别。已知家宽身份从普通节点组纠正后，仅在同一流量池且完整连接参数一致时去重，不合并月套餐和不计时节点。
+
+Windows 实际连接失败的最终原因尚未通过用户电脑复测确认；升级后请刷新节点，再测试 USA1 Reality 和家宽连接。界面与配置测试通过不等同于真实线路验收。
 
 4.0.0 整合 3.12.1 的代理恢复、协议参数和连接诊断修复，以及 3.13.0 的测速和运行中切换。商店继续使用内置界面，通过 Windows 自带 curl 访问本站会员接口，不加载商店网页。不自动重试下单、付款或取消请求，读取失败单独提示。Windows 缺少 curl 时使用 .NET 兼容请求。
 
@@ -27,7 +33,7 @@
 
 ## 构建
 
-Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.0.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
+Windows PowerShell 中运行 ./build.ps1，输出 dist/RooneyProxy-Setup-4.0.1.exe。使用 node check.js 测试界面逻辑。直接打开 index.html 仅供浏览器模拟预览。
 
 ## 3.12.1 基础修复
 

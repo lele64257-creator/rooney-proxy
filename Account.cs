@@ -188,6 +188,23 @@ sealed partial class ProxyApp {
         }
         return true;
     }
+    static List<Map> NormalizeNodes(List<Map> input){
+        var output=new List<Map>();
+        foreach(var node in input){
+            var name=(string)node["name"];
+            if(Pool(node)=="ordinary"&&name.Contains("家宽节点+")){
+                node["_pool"]="home";
+                node["name"]="家宽 IP · "+(name.StartsWith("普通 · ",StringComparison.Ordinal)?name.Substring(5):name);
+            }
+            bool duplicate=output.Any(old=>Pool(old)==Pool(node)&&
+                old.Keys.Union(node.Keys).Where(k=>k!="name"&&k!="_pool").All(k=>{
+                    object x,y;old.TryGetValue(k,out x);node.TryGetValue(k,out y);
+                    return Engine.Json(x)==Engine.Json(y);
+                }));
+            if(!duplicate)output.Add(node);
+        }
+        return output;
+    }
     // DPAPI-encrypted, so the last good nodes stay usable while the portal is unreachable.
     void SaveNodeCache(){
         object expiry;account.TryGetValue("expiry",out expiry);
@@ -432,6 +449,7 @@ sealed partial class ProxyApp {
                 try{AddNodes(result,row["url"] as string,"不计时 · "+kind+" · ");}catch(Exception ex){warning+="不计时"+kind+(ex is FormatException?"订阅解析失败":"订阅下载失败 · "+Issue(ex))+"。";partial=true;}
             }
         });
+        result=NormalizeNodes(result);
         if(await Cookie(origin)!=session)throw new SignedOut();
         account["balances"]=labels;
         if(partial){

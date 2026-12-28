@@ -44,6 +44,10 @@ static class Engine {
             }
         }catch{}
     }
+    public static string[] Logs(){
+        try{lock(logGate){var file=FileAt("diagnostics.log");return File.Exists(file)?File.ReadAllLines(file).Reverse().Take(200).Reverse().ToArray():new string[0];}}
+        catch{return new[]{"日志暂不可读取。"};}
+    }
     static string CoreIssue(string line){
         if(line.Contains("address already in use")||line.Contains("only one usage"))return "本地端口被占用";
         if(line.Contains("wintun")||line.Contains("start tun")||line.Contains("create tun"))return "TUN 网卡或权限错误";
@@ -72,7 +76,7 @@ static class Engine {
         var q=(HttpWebRequest)WebRequest.Create(uri);
         q.KeepAlive=false;q.Proxy=null;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.0";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
+        q.UserAgent="RooneyProxy/4.0.1";q.AllowAutoRedirect=false;q.Timeout=uri.AbsolutePath=="/api/downloads"?10000:30000;q.ReadWriteTimeout=30000;
         if(cookie!=null){
             q.CookieContainer=new CookieContainer();
             q.CookieContainer.SetCookies(uri,cookie+"; Path=/; Secure; HttpOnly");
@@ -131,6 +135,7 @@ static class Engine {
         if(String.IsNullOrEmpty(raw))return list;
         var yaml=new YamlStream();
         yaml.Load(new StringReader(raw));
+        var globalFingerprint=Field(yaml.Documents[0].RootNode as YamlMappingNode,"global-client-fingerprint");
         foreach(var entry in (YamlSequenceNode)yaml.Documents[0].RootNode["proxies"]){
             var m=entry as YamlMappingNode;var type=Field(m,"type");
             if(type=="hy2")type="hysteria2";
@@ -161,7 +166,11 @@ static class Engine {
                     var opts=reality as YamlMappingNode;
                     var publicKey=Field(opts,"public-key");
                     if(String.IsNullOrWhiteSpace(publicKey))throw new InvalidDataException("Reality public key missing");
-                    p["reality-opts"]=new Dictionary<string,string>{{"public-key",publicKey},{"short-id",Field(opts,"short-id")??""}};
+                    var options=new Map{{"public-key",publicKey},{"short-id",Field(opts,"short-id")??""}};
+                    bool hybrid;
+                    if(Boolean.TryParse(Field(opts,"support-x25519mlkem768"),out hybrid))options["support-x25519mlkem768"]=hybrid;
+                    p["reality-opts"]=options;
+                    if(!p.ContainsKey("client-fingerprint"))p["client-fingerprint"]=String.IsNullOrEmpty(globalFingerprint)?"chrome":globalFingerprint;
                     p["tls"]=true;
                 }else p["tls"]=String.Equals(Field(m,"tls"),"true",StringComparison.OrdinalIgnoreCase);
             }
@@ -246,7 +255,7 @@ static class Engine {
     }
     // A separate loopback-only controller tests complete proxy handshakes without
     // changing the running connection, Windows proxy, DNS or TUN routes.
-    public static void TestDelays(List<Map> nodes,Action<int,int> result,Func<bool> cancelled){
+    public static void TestDelays(List<Map> nodes,Action<int,int,string> result,Func<bool> cancelled){
         Directory.CreateDirectory(Root);
         var dir=Path.Combine(Root,"probe-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -278,14 +287,28 @@ static class Engine {
                 for(int j=offset;j<Math.Min(offset+4,nodes.Count);j++){
                     int index=j;
                     tasks.Add(System.Threading.Tasks.Task.Run(()=>{
-                        int delay=-1;
+                        int delay=-1;string issue="";
                         try{
                             var body=Controller(port,secret,"/proxies/probe-"+index+"/delay?timeout=5000&url="+Uri.EscapeDataString("https://www.gstatic.com/generate_204"),6500);
                             var data=new JavaScriptSerializer().Deserialize<Map>(body);
+                            if(data==null||!data.ContainsKey("delay")||data["delay"]==null)throw new InvalidOperationException();
                             delay=Convert.ToInt32(data["delay"]);
                             if(delay<0)delay=-1;
-                        }catch(WebException){}catch(InvalidOperationException){}catch(ArgumentException){}
-                        if(!closing)result(index,delay);
+                        }catch(WebException error){
+                            issue="节点连接失败或超时";
+                            try{
+                                using(var response=error.Response){
+                                    if(response!=null)using(var reader=new StreamReader(response.GetResponseStream())){
+                                        var text=new char[4096];int count=reader.Read(text,0,text.Length);
+                                        issue=CoreIssue(new string(text,0,count).ToLowerInvariant());
+                                    }
+                                }
+                            }catch(IOException){}catch(WebException){}
+                        }catch(InvalidOperationException){issue="测速响应异常";}catch(ArgumentException){issue="测速响应异常";}
+                        catch(FormatException){issue="测速响应异常";}catch(OverflowException){issue="测速响应异常";}
+                        if(delay<0&&issue=="")issue="节点连接失败或超时";
+                        Note("test","node="+(index+1)+" type="+nodes[index]["type"]+" "+(delay<0?issue:delay+" ms"));
+                        if(!closing)result(index,delay,issue);
                     }));
                 }
                 System.Threading.Tasks.Task.WaitAll(tasks.ToArray());
@@ -331,6 +354,7 @@ static class Engine {
         prefs.Validate();
         Directory.CreateDirectory(Root);
         CheckPort(prefs.port);
+        Note("connection","starting protocol="+proxy["type"]+" reality="+proxy.ContainsKey("reality-opts")+" encryption="+proxy.ContainsKey("encryption")+" fingerprint="+proxy.ContainsKey("client-fingerprint"));
         if(prefs.tun && AdapterUp())throw new StartFailure("RooneyProxy 虚拟网卡仍在运行，请先退出其他代理。");
         string exe;
         try{exe=Core();}

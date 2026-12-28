@@ -12,8 +12,8 @@ using Microsoft.Win32;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Web.WebView2.Core;
 using Map=System.Collections.Generic.Dictionary<string,object>;
-[assembly: AssemblyVersion("4.0.0.0")]
-[assembly: AssemblyInformationalVersion("4.0.0")]
+[assembly: AssemblyVersion("4.0.1.0")]
+[assembly: AssemblyInformationalVersion("4.0.1")]
 sealed partial class ProxyApp:Form{
     [STAThread] static void Main(string[] args){
         if(SystemProxy.GuardMode(args))return;
@@ -28,11 +28,12 @@ sealed partial class ProxyApp:Form{
     Preferences prefs=new Preferences();
     List<Map> nodes=new List<Map>();
     readonly Dictionary<Map,int> delays=new Dictionary<Map,int>();
+    readonly Dictionary<Map,string> delayErrors=new Dictionary<Map,string>();
     readonly JavaScriptSerializer json=new JavaScriptSerializer();
     readonly WebView2 web=new WebView2{Dock=DockStyle.Fill};
     readonly NotifyIcon tray=new NotifyIcon{Text="Rooney's Proxy"};
     readonly Timer timer=new Timer{Interval=1000};
-    int seconds;bool busy,ready,previous,testing;
+    int seconds,logSeconds;bool busy,ready,previous,testing;
     volatile bool cancelTesting;
     string last="";
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -46,7 +47,7 @@ sealed partial class ProxyApp:Form{
             if(Sites.Contains(saved)){site=saved;LoadNodeCache();}
         }catch{}
         try{SystemProxy.Restore();}catch{last="上次系统代理恢复失败，请检查 Windows 代理设置。";}
-        Text="Rooney's Proxy · 4.0.0";
+        Text="Rooney's Proxy · 4.0.1";
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??System.Drawing.SystemIcons.Application;
         tray.Icon=Icon;
         AutoScaleMode=AutoScaleMode.Dpi;
@@ -66,6 +67,7 @@ sealed partial class ProxyApp:Form{
             tray.Visible=false;tray.Dispose();
         };
         timer.Tick+=async(s,e)=>{
+            if(ready&&++logSeconds>=2){logSeconds=0;PostLogs();}
             var now=DateTime.UtcNow;
             if(verifiedTicks!=0&&!Fresh(verifiedTicks,now.Ticks)){
                 if(Engine.Active&&prefs.node<nodes.Count){
@@ -105,6 +107,7 @@ sealed partial class ProxyApp:Form{
                 if(!ready||e.Source!="about:blank")return;
                 try{
                     var msg=json.Deserialize<string[]>(e.WebMessageAsJson);
+                    if(msg[0]=="logs"){PostLogs();return;}
                     if(msg[0]=="leavePortal"){var leave=leavePortal;if(leave!=null)leave();return;}
                     if(msg[0]=="cancelTest"){cancelTesting=true;return;}
                     if(busy)return;
@@ -123,9 +126,13 @@ sealed partial class ProxyApp:Form{
     }
     void Report(string message){
         foreach(var stale in delays.Keys.Where(p=>!nodes.Contains(p)).ToArray())delays.Remove(stale);
+        foreach(var stale in delayErrors.Keys.Where(p=>!nodes.Contains(p)).ToArray())delayErrors.Remove(stale);
         UpdateTray();NotifyHidden(message);previous=Engine.Active;last=message;if(IsDisposed||Disposing||!ready)return;
         web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {prefs,busy,testing,message,account,delays=nodes.Select(p=>delays.ContainsKey(p)?(int?)delays[p]:null).ToArray(),resuming=resumeNode!=null,on=Engine.Active,
-            nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
+            errors=nodes.Select(p=>delayErrors.ContainsKey(p)?delayErrors[p]:"").ToArray(),nodes=nodes.Select(p=>new[]{System.Text.RegularExpressions.Regex.Replace((string)p["name"],"(?i)dmit","USA2"),(string)p["type"]}).ToArray()}));
+    }
+    void PostLogs(){
+        if(!IsDisposed&&!Disposing&&ready)web.CoreWebView2.PostWebMessageAsJson(Engine.Json(new {kind="logs",lines=Engine.Logs()}));
     }
     async Task Dispatch(string action,string value){
         if(busy)return;
@@ -144,15 +151,15 @@ sealed partial class ProxyApp:Form{
                     if(!Int32.TryParse(value,out index)||index<0||index>=nodes.Count)throw new Engine.StartFailure("节点不可用，请刷新节点。");
                     snapshot=new List<Map>{nodes[index]};
                 }
-                foreach(var item in snapshot)delays.Remove(item);
+                foreach(var item in snapshot){delays.Remove(item);delayErrors.Remove(item);}
                 cancelTesting=false;testing=true;
                 Report("正在测试 HTTPS 连接延迟…");
                 int completed=0;
-                try{await Task.Run(()=>Engine.TestDelays(snapshot,(i,ms)=>{
+                try{await Task.Run(()=>Engine.TestDelays(snapshot,(i,ms,error)=>{
                     if(IsDisposed||Disposing)return;
                     try{BeginInvoke(new Action(()=>{
                         if(IsDisposed)return;
-                        if(nodes.Contains(snapshot[i]))delays[snapshot[i]]=ms;
+                        if(nodes.Contains(snapshot[i])){delays[snapshot[i]]=ms;delayErrors[snapshot[i]]=error;}
                         completed++;Report("正在测速 · "+completed+" / "+snapshot.Count);
                     }));}catch(InvalidOperationException){}
                 },()=>cancelTesting));}finally{testing=false;}

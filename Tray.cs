@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 sealed partial class ProxyApp {
-    ToolStripMenuItem connectItem,proxyItem,tunItem;
+    ToolStripMenuItem connectItem,tunItem;
     int connectionSerial;
     string trayNotice="";
     void NotifyHidden(string message){
@@ -19,14 +19,10 @@ sealed partial class ProxyApp {
         menu.Items.Add("打开 Rooney's Proxy",null,(s,e)=>Restore());
         menu.Items.Add(new ToolStripSeparator());
         connectItem=new ToolStripMenuItem("连接代理");
-        proxyItem=new ToolStripMenuItem("系统代理");
         tunItem=new ToolStripMenuItem("TUN 虚拟网卡模式");
         connectItem.Click+=async(s,e)=>await Dispatch("connect","");
-        proxyItem.Click+=async(s,e)=>await Dispatch("systemProxy",(!prefs.systemProxy).ToString().ToLowerInvariant());
         tunItem.Click+=async(s,e)=>await Dispatch("tun",(!prefs.tun).ToString().ToLowerInvariant());
-        menu.Items.Add(connectItem);menu.Items.Add(proxyItem);menu.Items.Add(tunItem);
-        menu.Items.Add("检测节点连接",null,async(s,e)=>await Dispatch("testConnection",""));
-        menu.Items.Add("查看连接诊断",null,(s,e)=>ShowDiagnostics());
+        menu.Items.Add(connectItem);menu.Items.Add(tunItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出并断开",null,(s,e)=>{quitting=true;Close();});
         menu.Opening+=(s,e)=>UpdateTray();
@@ -45,8 +41,6 @@ sealed partial class ProxyApp {
         bool active=Engine.Active;
         connectItem.Text=active?"断开代理":"连接代理";connectItem.Checked=active;
         connectItem.Enabled=!busy&&(active||nodes.Count>0);
-        proxyItem.Checked=prefs.systemProxy;proxyItem.Enabled=!busy;
-        proxyItem.Text=active&&prefs.systemProxy&&!SystemProxy.Enabled?"系统代理（未接管）":"系统代理";
         tunItem.Checked=prefs.tun;tunItem.Enabled=!busy;
         tray.Text="Rooney's Proxy · "+(active?(prefs.tun?"TUN 运行中":SystemProxy.Enabled?"系统代理运行中":"内核运行中"):"未连接");
     }
@@ -91,6 +85,6 @@ sealed partial class ProxyApp {
             if(IsDisposed||serial!=connectionSerial||!Engine.Active)return;
             Report(error==null?"节点连接验证通过 · "+(prefs.tun?"TUN 已开启":SystemProxy.Enabled?"系统代理已开启":"系统代理未开启"):
                 "内核正在运行，但节点连接验证失败 · "+error+"。可尝试其他节点，或检查线路配置。");
-        }catch{if(!IsDisposed&&serial==connectionSerial)Report("节点连接检测未完成，请从托盘重试。");}
+        }catch{if(!IsDisposed&&serial==connectionSerial)Report("节点连接检测未完成，请在日志页查看或重新连接。");}
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -23,7 +24,7 @@ sealed partial class ProxyApp {
         var q=(HttpWebRequest)WebRequest.Create(origin+"/api/"+path);
         q.AllowAutoRedirect=false;q.KeepAlive=false;q.Proxy=null;q.Timeout=30000;q.ReadWriteTimeout=30000;
         q.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        q.UserAgent="RooneyProxy/4.0.0";q.Accept="application/json";
+        q.UserAgent="RooneyProxy/4.0.1";q.Accept="application/json";
         q.CookieContainer=new CookieContainer();
         q.CookieContainer.SetCookies(new Uri(origin),CookieName+"="+session+"; Path=/; Secure; HttpOnly");
         if(payload!=null){
@@ -66,7 +67,7 @@ sealed partial class ProxyApp {
         // All callers use these fixed member routes. Reject redirects and injected paths.
         if(!new[]{"catalog","orders","purchase","traffic/purchase","orders/report","orders/cancel"}.Contains(path.Split('?')[0])||path.Contains("#")||path.Contains("\r")||path.Contains("\n"))throw new InvalidOperationException();
         var config="silent\nshow-error\nhttp1.1\nproto = \"=https\"\nproxy = \"\"\nnoproxy = \"*\"\nconnect-timeout = 8\nmax-time = 30\nmax-filesize = 4194304\n"+
-            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.0\"\n"+
+            "url = "+CurlValue(origin+"/api/"+path)+"\nuser-agent = \"RooneyProxy/4.0.1\"\n"+
             "header = \"Accept: application/json\"\nheader = "+CurlValue("Cookie: "+CookieName+"="+session)+"\n"+
             "write-out = \"\\n%{http_code}\\n%{content_type}\"\n";
         if(payload!=null)config+="request = \"POST\"\nheader = \"Content-Type: application/json\"\nheader = "+CurlValue("Origin: "+origin)+"\ndata-binary = "+CurlValue(Engine.Json(payload))+"\n";
@@ -137,27 +138,41 @@ sealed partial class ProxyApp {
         }
     }
     sealed class ShopPanel:Panel {
+        sealed class PlanCard:Panel {
+            public PlanCard(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Color.White;}
+            protected override void OnPaint(PaintEventArgs e){
+                base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
+                int r=Math.Max(12,DeviceDpi/8),w=Width-1,h=Height-1;
+                using(var path=new GraphicsPath())using(var pen=new Pen(Color.FromArgb(222,222,219))){
+                    path.AddArc(0,0,r,r,180,90);path.AddArc(w-r,0,r,r,270,90);
+                    path.AddArc(w-r,h-r,r,r,0,90);path.AddArc(0,h-r,r,r,90,90);path.CloseFigure();
+                    e.Graphics.DrawPath(pen,path);
+                }
+            }
+        }
         readonly ProxyApp app;
         readonly string origin,session;
         TaskCompletionSource<bool> done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        readonly FlowLayoutPanel list=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(22)};
+        readonly FlowLayoutPanel list=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,Padding=new Padding(22)};
         readonly Label status=new Label{Dock=DockStyle.Top,AutoSize=false,Height=48,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(20,0,0,0),ForeColor=Color.Firebrick,UseMnemonic=false};
         readonly FlowLayoutPanel nav=new FlowLayoutPanel{Height=68,Dock=DockStyle.Top,Padding=new Padding(20,10,0,0)};
         readonly Dictionary<string,string> names=new Dictionary<string,string>();
-        bool loading,closing,mutationPending;
+        readonly Button catalogNav,ordersNav;
+        bool loading,closing,mutationPending,resizing;
         Map catalogCache,scheduledCache;
         DateTime catalogAt=DateTime.MinValue;
         public bool Matches(string host,string key){return origin==host&&session==key;}
         const string Ack="我已了解情况，代理只提供稳定干净的IP";
         public ShopPanel(ProxyApp parent,string host,string key){
             app=parent;origin=host;session=key;
-            BackColor=Color.White;ForeColor=Color.FromArgb(24,24,24);
+            BackColor=Color.FromArgb(250,250,249);ForeColor=Color.FromArgb(24,24,24);
             Font=new Font("Microsoft YaHei UI",10);
             Controls.Add(list);Controls.Add(status);Controls.Add(nav);
-            ActionButton(nav,"套餐与流量",Catalog);
-            ActionButton(nav,"我的订单",()=>Orders(0));
-            ActionButton(nav,"刷新",async()=>{catalogAt=DateTime.MinValue;await Catalog();});
-            list.ClientSizeChanged+=(s,e)=>{foreach(Control row in list.Controls)row.Width=Math.Max(280,list.ClientSize.Width-70);};
+            catalogNav=ActionButton(nav,"套餐与流量",Catalog);
+            ordersNav=ActionButton(nav,"我的订单",()=>Orders(0));
+            var refresh=ActionButton(nav,"刷新",async()=>{catalogAt=DateTime.MinValue;await Catalog();});
+            refresh.BackColor=Color.White;refresh.ForeColor=Color.Black;
+            list.ClientSizeChanged+=(s,e)=>ResizeRows();
             Disposed+=(s,e)=>done.TrySetResult(true);
         }
         public void CloseShop(){closing=true;Hide();if(!loading)done.TrySetResult(true);}
@@ -197,8 +212,26 @@ sealed partial class ProxyApp {
         static string S(Map m,string k){return m.ContainsKey(k)?Convert.ToString(m[k],System.Globalization.CultureInfo.InvariantCulture):"";}
         static bool Yes(Map m,string k){return m.ContainsKey(k)&&Object.Equals(m[k],true);}
         static IEnumerable<Map> Items(Map m,string k){return ((IEnumerable)m[k]).Cast<Map>();}
+        int U(int value){return (int)Math.Round(value*DeviceDpi/96.0);}
+        void ResizeRows(){
+            if(resizing)return;
+            resizing=true;
+            try{
+                int space=Math.Max(U(250),list.ClientSize.Width-list.Padding.Horizontal-SystemInformation.VerticalScrollBarWidth-U(4));
+                int columns=space>=U(780)?3:space>=U(500)?2:1;
+                foreach(Control row in list.Controls){
+                    bool offer=Object.Equals(row.Tag,"offer");
+                    row.Width=offer?(space-U(14)*columns)/columns:space-U(14);
+                    if(!offer)foreach(var label in row.Controls.OfType<Label>())label.MaximumSize=new Size(Math.Max(U(180),row.Width-U(48)),0);
+                }
+            }finally{resizing=false;}
+        }
+        void SelectNav(bool orders){
+            catalogNav.BackColor=orders?Color.White:Color.Black;catalogNav.ForeColor=orders?Color.Black:Color.White;
+            ordersNav.BackColor=orders?Color.Black:Color.White;ordersNav.ForeColor=orders?Color.White:Color.Black;
+        }
         FlowLayoutPanel Row(){
-            var row=new FlowLayoutPanel{Height=1,Width=Math.Max(280,list.ClientSize.Width-70),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowOnly,BackColor=Color.FromArgb(246,246,245),Padding=new Padding(14),Margin=new Padding(0,0,0,12)};
+            var row=new FlowLayoutPanel{Height=1,Width=Math.Max(U(250),list.ClientSize.Width-U(70)),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowOnly,BackColor=Color.Transparent,Padding=new Padding(U(14)),Margin=new Padding(0,0,0,U(12))};
             list.Controls.Add(row);return row;
         }
         void ClearRows(){
@@ -215,6 +248,7 @@ sealed partial class ProxyApp {
             b.Click+=async(s,e)=>await Guard(action);row.Controls.Add(b);return b;
         }
         async Task Catalog(){
+            SelectNav(false);
             if(catalogCache!=null&&DateTime.UtcNow-catalogAt<TimeSpan.FromSeconds(60)){
                 RenderCatalog(catalogCache,scheduledCache);return;
             }
@@ -227,6 +261,7 @@ sealed partial class ProxyApp {
         }
         void RenderCatalog(Map c,Map wait){
             ClearRows();
+            SelectNav(false);
             foreach(string pool in new[]{"ordinary","residential"}){
                 bool home=pool=="residential",available=false;
                 TextRow(Row(),home?"家宽 IP":"普通节点",true);
@@ -234,8 +269,7 @@ sealed partial class ProxyApp {
                     var plan=item;
                     names[S(plan,"id")]=S(plan,"name");
                     bool week=S(plan,"days")!=""&&S(plan,"days")!="0";
-                    string title=S(plan,"name")+" · "+S(plan,"gb")+" GB · "+S(plan,"ips")+" IP";
-                    if(S(plan,"gift_gb")=="10")title+=" · 赠 10 GB 家宽";
+                    string title=S(plan,"name");
                     bool enabled=Yes(plan,"available");available|=enabled;
                     Offer(title,plan,pool,week?"天":"月",enabled&&(wait==null||!wait.ContainsKey(pool)),enabled?"已有待生效套餐":"暂未开放");
                 }
@@ -244,12 +278,29 @@ sealed partial class ProxyApp {
                 if(extra.ContainsKey(pool)&&Yes((Map)extra[pool],"enabled"))
                     Offer("不计时流量 · "+S((Map)extra[pool],"ips")+" IP",(Map)extra[pool],pool,"不计时",true,"");
             }
+            ResizeRows();
         }
         void Offer(string title,Map item,string pool,string kind,bool enabled,string reason){
-            var row=Row();string unit=kind=="月"?"月":kind=="天"?S(item,"days")+" 天":"GB";
-            TextRow(row,title+"     ¥"+S(item,"price")+" / "+unit);
-            var button=ActionButton(row,enabled?"购买":reason,()=>Checkout(title,item,pool,kind));
+            string unit=kind=="月"?"月":kind=="天"?S(item,"days")+" 天":"GB";
+            var card=new PlanCard{Tag="offer",Height=U(336),Width=U(250),Margin=new Padding(0,0,U(14),U(18))};
+            list.Controls.Add(card);
+            var heading=new Label{Text=title,UseMnemonic=false,Font=new Font(Font.FontFamily,11,FontStyle.Bold),ForeColor=Color.FromArgb(92,96,94),AutoSize=false};
+            var price=new Label{Text="¥"+S(item,"price"),UseMnemonic=false,Font=new Font("Segoe UI",27,FontStyle.Bold),AutoSize=false};
+            var period=new Label{Text="CNY / "+unit,ForeColor=Color.FromArgb(104,104,104),AutoSize=false};
+            string specs=item.ContainsKey("gb")?S(item,"gb")+" GB 流量\n"+S(item,"ips")+" 个 IP":kind=="不计时"?"独立计量 · 用完即停\n"+S(item,"ips")+" 个 IP":"本期有效\n不改变套餐到期时间";
+            if(S(item,"gift_gb")!=""&&S(item,"gift_gb")!="0")specs+="\n+ "+S(item,"gift_gb")+" GB 家宽 IP 流量";
+            var details=new Label{Text=specs,UseMnemonic=false,ForeColor=Color.FromArgb(92,96,94),AutoSize=false};
+            card.Controls.AddRange(new Control[]{heading,price,period,details});
+            var button=ActionButton(card,enabled?"立即购买":reason,()=>Checkout(title,item,pool,kind));
+            button.AutoSize=false;
             button.Enabled=enabled;
+            EventHandler layout=(s,e)=>{
+                int width=card.Width-U(44);
+                heading.SetBounds(U(22),U(24),width,U(42));price.SetBounds(U(22),U(72),width,U(58));
+                period.SetBounds(U(22),U(132),width,U(24));details.SetBounds(U(22),U(178),width,U(76));
+                button.SetBounds(U(22),card.Height-U(64),width,U(42));
+            };
+            card.SizeChanged+=layout;layout(null,EventArgs.Empty);
         }
         Task Checkout(string title,Map item,string pool,string kind){
             ClearRows();bool plan=item.ContainsKey("id"),weekly=kind=="天",extra=kind=="不计时",ack=pool=="residential"&&(plan||extra);
@@ -308,6 +359,7 @@ sealed partial class ProxyApp {
             return (S(order,"pool")=="residential"?"家宽 IP":"普通")+" · "+label+(gb==""?"":" · "+gb+" GB")+"    ¥"+S(order,"amount")+"    "+Status(order);
         }
         async Task Orders(int page){
+            SelectNav(true);
             var data=await Api("orders?page="+page);
             ClearRows();TextRow(Row(),"我的订单",true);
             foreach(var o in Items(data,"orders")){
