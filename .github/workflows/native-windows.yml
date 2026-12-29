@@ -2,7 +2,7 @@ name: Native Windows client
 on:
   push:
     branches: ['rewrite/rust-slint-4.9']
-    paths: ['native/**', '.github/workflows/native-windows.yml']
+    paths: ['native/src/**', 'native/ui/**', 'native/assets/**', 'native/Cargo.*', 'native/build.rs', 'native/build.ps1', 'native/installer/**', 'native/check-runtime.py', '.github/workflows/native-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read

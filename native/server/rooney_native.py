@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import sqlite3
+import stat
 import time
 from contextlib import closing
 from pathlib import Path
@@ -30,6 +31,14 @@ def digest(value):
 
 def db_connect():
     STATE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # A default ACL grants the dedicated auth group access even with service UMask=0077.
+    # SQLite's own default CREATE mode is 0644, so create the file explicitly as 0660.
+    fd = os.open(STATE, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o660)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError('Invalid authorization database file')
+    finally:
+        os.close(fd)
     db = sqlite3.connect(STATE, timeout=8)
     db.execute('''CREATE TABLE IF NOT EXISTS devices (
         request TEXT PRIMARY KEY, device TEXT NOT NULL, challenge TEXT NOT NULL,
