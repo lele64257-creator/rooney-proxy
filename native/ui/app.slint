@@ -171,7 +171,7 @@ export component AppWindow inherits Window {
             }
         }
         Rectangle { horizontal-stretch: 1; background: Theme.bg;
-            content := VerticalLayout { alignment: stretch; x: max(0px,(parent.width - 1050px)/2); width: min(parent.width,1050px); height: parent.height;
+            content := VerticalLayout { alignment: stretch; y: 0px; x: max(0px,(parent.width - 1050px)/2); width: min(parent.width,1050px); height: parent.height;
                 padding-top: 32px; padding-bottom: 28px; padding-left: root.width<=900px?22px:parent.width*0.05; padding-right: root.width<=900px?22px:parent.width*0.05; spacing: 18px;
                 HorizontalLayout { height: 36px; Label {text:["连接","节点","商店","我的","规则","设置","日志"][root.page];font-size:26px;font-weight:700;} Tag {text:!root.signed-in?"未登录":root.connected?"运行中":"未连接";} }
                 if root.message!="" && root.message!=root.dismissed-message : Rectangle {
