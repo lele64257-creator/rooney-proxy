@@ -25,6 +25,11 @@ pub struct View {
     pub usage: String,
     pub ordinary_left: f32,
     pub home_left: f32,
+    pub ordinary_total: f64,
+    pub ordinary_remaining: f64,
+    pub home_total: f64,
+    pub home_remaining: f64,
+    pub expiry: String,
     pub nodes: Vec<Node>,
     pub delays: Vec<Option<i32>>,
     pub products: Vec<Product>,
@@ -127,12 +132,17 @@ impl App {
         let mut usage = String::new();
         let mut ordinary_left = 0.0;
         let mut home_left = 0.0;
+        let (mut ordinary_total, mut ordinary_remaining, mut home_total, mut home_remaining) =
+            (0.0, 0.0, 0.0, 0.0);
+        let mut expiry = "暂无月套餐到期时间".to_owned();
         if let Some(c) = &self.cache {
             if c.usage.is_null() {
                 usage = "流量数据暂不可用，请刷新账号资料。".into();
             }
             let total = number(&c.usage["total"]);
             let used = number(&c.usage["used"]);
+            ordinary_total = total;
+            ordinary_remaining = (total - used).max(0.0);
             ordinary_left = if total > 0.0 {
                 ((total - used) / total).clamp(0.0, 1.0)
             } else {
@@ -148,6 +158,8 @@ impl App {
             let h = &c.usage["residential"];
             let hu = number(&h["used"]);
             let hl = number(&h["remaining"]);
+            home_total = hu + hl;
+            home_remaining = hl;
             if hu + hl > 0.0 {
                 home_left = (hl / (hu + hl)).clamp(0.0, 1.0);
                 usage += &format!(
@@ -169,6 +181,11 @@ impl App {
             }
             if let Some(exp) = c.member["expires_at"].as_i64().filter(|v| *v > 0) {
                 if let Some(t) = chrono::DateTime::from_timestamp(exp, 0) {
+                    expiry = format!(
+                        "{}（香港时间）",
+                        t.with_timezone(&chrono::FixedOffset::east_opt(8 * 3600).unwrap())
+                            .format("%Y-%m-%d %H:%M")
+                    );
                     usage += &format!(
                         "\n月套餐到期：{}（香港时间）",
                         t.with_timezone(&chrono::FixedOffset::east_opt(8 * 3600).unwrap())
@@ -195,6 +212,11 @@ impl App {
             usage,
             ordinary_left: ordinary_left as f32,
             home_left: home_left as f32,
+            ordinary_total,
+            ordinary_remaining,
+            home_total,
+            home_remaining,
+            expiry,
             nodes: self.nodes.clone(),
             delays: self.delays.clone(),
             products: if self.orders.is_empty() {
@@ -553,6 +575,17 @@ impl App {
                     return Err(e);
                 }
                 self.message = "系统代理设置已保存。".into();
+            }
+            "probe-port" => {
+                if self.active() {
+                    bail!("请先断开后检测端口");
+                }
+                let port = a
+                    .value
+                    .parse::<u16>()
+                    .context("请输入 1 到 65535 之间的端口")?;
+                engine::check_port(port)?;
+                self.message = format!("端口 {port} 可用");
             }
             "port" => {
                 if self.active() {

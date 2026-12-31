@@ -1,6 +1,6 @@
 [package]
 name = "rooney-proxy-native"
-version = "4.9.0-rust.1"
+version = "4.9.0-rust.2"
 edition = "2021"
 license = "MIT"
 build = "build.rs"

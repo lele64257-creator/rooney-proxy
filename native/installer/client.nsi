@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !ifndef VERSION
-!define VERSION "4.9.0-rust.1"
+!define VERSION "4.9.0-rust.2"
 !endif
 Name "Rooney's Proxy Native"
 OutFile "..\..\dist\RooneyProxyNative-Setup-${VERSION}.exe"

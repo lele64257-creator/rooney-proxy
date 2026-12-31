@@ -2,6 +2,12 @@
 
 以 4.9.0 为功能基线的独立 Windows 客户端重写。全部应用界面由 Slint 本地绘制；不使用 WebView、Tauri、WinForms 或网站 HTML 作为应用界面。只有登录授权会打开系统默认浏览器，继续使用现有网站登录及 Turnstile。客户端通过一次性、PKCE 绑定的授权接收会话，不接收或保存密码。
 
+## 4.9.0 界面还原
+
+`4.9.0-rust.2` 依据原 `index.html` 与原生商店的布局参数，还原黑白侧栏、图标导航、点阵连接面板、节点卡片、分组套餐卡片、账号流量卡片、规则和设置分区。控件由本地 Slint 绘制，应用不嵌入 HTML 或 WebView。现有浏览器登录授权、Mihomo、会话与缓存逻辑继续沿用。
+
+调试构建可执行 `--preview OUTPUT_DIR WIDTH HEIGHT`，使用软件渲染器生成浅色、深色及弹窗等 21 个界面状态的截图。此模式仅含虚构数据，不创建账号、网络请求或系统代理设置，发行构建不包含它。
+
 ## 功能与边界
 
 - 本地连接、节点、商店、订单、账号、规则、设置、日志七个页面；商店和收款码直接读取 JSON API 和图片数据。
@@ -15,7 +21,7 @@
 
 ## 构建
 
-Windows 安装 Rust stable、Python 3 与 NSIS，执行 `native/build.ps1`。它运行 Rust 测试、编译 Slint 界面、校验并打包离线内核，然后生成 `dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe`。
+Windows 安装 Rust stable、Python 3 与 NSIS，执行 `native/build.ps1`。它运行 Rust 测试、编译 Slint 界面、校验并打包离线内核，然后生成 `dist/RooneyProxyNative-Setup-4.9.0-rust.2.exe`。
 
 本机开发可运行 `cargo test --manifest-path native/Cargo.toml` 与 `cargo run --manifest-path native/Cargo.toml`。非 Windows 平台仅用于界面和逻辑测试，不会修改系统代理或启动 Windows 内核。正式 Windows 构建由 `.github/workflows/native-windows.yml` 验证；构建通过不代表真实节点、TUN 与系统恢复已完成实机验收。
 

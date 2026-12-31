@@ -4,10 +4,12 @@ mod app;
 mod engine;
 mod model;
 mod platform;
+#[cfg(debug_assertions)]
+mod preview;
 mod storage;
 
 use serde_json::Value;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -42,15 +44,71 @@ fn qr_image(bytes: &[u8]) -> slint::Image {
     );
     slint::Image::from_rgba8(buffer)
 }
+fn reflow_catalog(ui: &AppWindow) {
+    let columns = ui.get_catalog_columns().clamp(1, 3) as usize;
+    let catalog = ui.get_catalog();
+    let mut sections = Vec::new();
+    for title in ["普通节点", "家宽 IP"] {
+        let entries = catalog
+            .iter()
+            .filter(|item| item.section == title)
+            .collect::<Vec<_>>();
+        if entries.is_empty() {
+            continue;
+        }
+        let rows = entries
+            .chunks(columns)
+            .map(|items| OfferRow {
+                first: items[0].clone(),
+                second: items.get(1).cloned().unwrap_or_default(),
+                third: items.get(2).cloned().unwrap_or_default(),
+                count: items.len() as i32,
+            })
+            .collect::<Vec<_>>();
+        sections.push(OfferSection {
+            title: title.into(),
+            rows: ModelRc::new(VecModel::from(rows)),
+        });
+    }
+    ui.set_sections(ModelRc::new(VecModel::from(sections)));
+}
+
 fn paint(ui: &AppWindow, v: app::View) {
     ui.set_busy(v.busy);
     ui.set_connected(v.connected);
     ui.set_signed_in(v.signed_in);
+    ui.set_message_danger(
+        [
+            "失败",
+            "错误",
+            "不可用",
+            "异常",
+            "未能",
+            "超时",
+            "过期",
+            "占用",
+            "管理员权限",
+            "失效",
+            "无法",
+            "缺少",
+            "请先登录",
+            "HTTP ",
+        ]
+        .iter()
+        .any(|key| v.message.contains(key)),
+    );
     ui.set_message(v.message.into());
     ui.set_account_text(v.email.into());
     ui.set_usage_text(v.usage.into());
     ui.set_ordinary_left(v.ordinary_left);
     ui.set_home_left(v.home_left);
+    ui.set_expiry_text(v.expiry.clone().into());
+    ui.set_ordinary_total(format!("{:.2}", v.ordinary_total / 1073741824.0).into());
+    ui.set_ordinary_remaining(format!("{:.2}", v.ordinary_remaining / 1073741824.0).into());
+    ui.set_home_total(format!("{:.2}", v.home_total / 1073741824.0).into());
+    ui.set_home_remaining(format!("{:.2}", v.home_remaining / 1073741824.0).into());
+    ui.set_has_ordinary(v.ordinary_total > 0.0);
+    ui.set_has_home(v.home_total > 0.0);
     ui.set_tun(v.prefs.tun);
     ui.set_global_mode(v.prefs.mode == 1);
     ui.set_system_proxy(v.prefs.system_proxy);
@@ -89,7 +147,11 @@ fn paint(ui: &AppWindow, v: app::View) {
                     n.title()
                 )
                 .into(),
-                detail: model::text(&n.config, "type").into(),
+                detail: match model::text(&n.config, "type").as_str() {
+                    "vless" => "VLESS TCP".into(),
+                    "hysteria2" | "hy2" => "Hysteria 2".into(),
+                    other => other.into(),
+                },
                 delay: delay
                     .map(|ms| {
                         if ms < 0 {
@@ -100,11 +162,48 @@ fn paint(ui: &AppWindow, v: app::View) {
                     })
                     .unwrap_or("未测速".into()),
                 failed: delay.is_some_and(|ms| ms < 0),
+                measured: delay.is_some(),
                 selected: n.key() == v.prefs.selected,
             }
         })
         .collect::<Vec<_>>();
+    if let Some(selected) = nodes.iter().find(|node| node.selected) {
+        ui.set_selected_title(selected.title.clone());
+        ui.set_selected_detail(selected.detail.clone());
+        ui.set_selected_delay(selected.delay.clone());
+        ui.set_selected_failed(selected.failed);
+        ui.set_selected_measured(selected.measured);
+    } else {
+        ui.set_selected_title("选择节点".into());
+        ui.set_selected_detail("暂无可用节点，请登录或刷新订阅".into());
+        ui.set_selected_delay("".into());
+        ui.set_selected_failed(false);
+        ui.set_selected_measured(false);
+    }
     ui.set_nodes(ModelRc::new(VecModel::from(nodes)));
+    ui.set_presets(ModelRc::new(VecModel::from(
+        [
+            ("github", "GitHub"),
+            ("google", "Google"),
+            ("youtube", "YouTube"),
+            ("ai", "AI"),
+            ("netflix", "Netflix"),
+            ("telegram", "Telegram"),
+            ("ads", "广告"),
+        ]
+        .iter()
+        .map(|(key, title)| PresetRow {
+            key: (*key).into(),
+            title: (*title).into(),
+            policy: match v.prefs.perfect.get(*key).map(String::as_str) {
+                Some("DIRECT") => 1,
+                Some("PROXY") => 2,
+                Some("REJECT") => 3,
+                _ => 0,
+            },
+        })
+        .collect::<Vec<_>>(),
+    )));
     let offers = v
         .products
         .iter()
@@ -135,23 +234,27 @@ fn paint(ui: &AppWindow, v: app::View) {
                 detail += &format!("\n赠 {} GB 家宽流量", model::text(value, "gift_gb"));
             }
             Offer {
-                title: p.title.clone().into(),
-                price: format!("¥{:.2} / {unit}", model::number(&value["price"])).into(),
+                title: p
+                    .title
+                    .strip_prefix("普通 · ")
+                    .or_else(|| p.title.strip_prefix("家宽 IP · "))
+                    .unwrap_or(&p.title)
+                    .into(),
+                price: format!("¥{:.2}", model::number(&value["price"])).into(),
+                unit: unit.into(),
+                section: if p.pool == "residential" {
+                    "家宽 IP".into()
+                } else {
+                    "普通节点".into()
+                },
                 detail: detail.into(),
                 enabled: p.available,
                 index: i as i32,
             }
         })
         .collect::<Vec<_>>();
-    let pairs = offers
-        .chunks(2)
-        .map(|pair| OfferPair {
-            left: pair[0].clone(),
-            right: pair.get(1).cloned().unwrap_or_default(),
-            has_right: pair.len() > 1,
-        })
-        .collect::<Vec<_>>();
-    ui.set_offers(ModelRc::new(VecModel::from(pairs)));
+    ui.set_catalog(ModelRc::new(VecModel::from(offers)));
+    reflow_catalog(ui);
     ui.set_orders(ModelRc::new(VecModel::from(
         v.orders
             .iter()
@@ -253,11 +356,21 @@ fn run() -> anyhow::Result<()> {
     if platform::guard_mode(&args) {
         return Ok(());
     }
+    #[cfg(debug_assertions)]
+    if args.first().is_some_and(|arg| arg == "--preview") {
+        return preview::run(&args);
+    }
     let _instance = platform::Instance::acquire()?;
     platform::restore_proxy(None)?;
     let prefs = storage::load::<model::Preferences>("preferences").unwrap_or_default();
     let ui = AppWindow::new()?;
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    let reflow = ui.as_weak();
+    ui.on_reflow(move || {
+        if let Some(ui) = reflow.upgrade() {
+            reflow_catalog(&ui);
+        }
+    });
     ui.set_dark_mode(prefs.dark);
     ui.set_edit_port(prefs.port.to_string().into());
     ui.set_payment_time(
@@ -318,6 +431,12 @@ fn run() -> anyhow::Result<()> {
                 ui.get_confirm_payment()
             },
         };
+        if name == "shop" {
+            ui.set_shop_orders(false);
+        }
+        if matches!(name.as_str(), "orders" | "orders-next" | "orders-prev") {
+            ui.set_shop_orders(true);
+        }
         if name == "checkout" {
             ui.set_confirm_payment(false);
             ui.set_confirm_cancel(false);

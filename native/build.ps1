@@ -35,4 +35,4 @@ $nsis='C:\Program Files (x86)\NSIS\makensis.exe'
 if (!(Test-Path $nsis)) { throw 'Install NSIS first, then rerun native/build.ps1' }
 & $nsis /WX /INPUTCHARSET UTF8 installer/client.nsi
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
-Get-FileHash ../dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe -Algorithm SHA256 | Format-List
+Get-FileHash ../dist/RooneyProxyNative-Setup-4.9.0-rust.2.exe -Algorithm SHA256 | Format-List

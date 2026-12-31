@@ -1,47 +1,121 @@
-import { Button, CheckBox, LineEdit, ScrollView, SpinBox, ComboBox, TextEdit, AboutSlint, Palette } from "std-widgets.slint";
-export struct NodeRow { title: string, detail: string, delay: string, failed: bool, selected: bool }
-export struct Offer { title: string, price: string, detail: string, enabled: bool, index: int }
-export struct OfferPair { left: Offer, right: Offer, has-right: bool }
+import { ScrollView, SpinBox, ComboBox, AboutSlint, Palette } from "std-widgets.slint";
+import { Theme, Label, Muted, Heading, Panel, ActionButton, TickBox, CheckLabel, SettingRow, Field, Tag, NavButton } from "controls.slint";
+export struct NodeRow { title: string, detail: string, delay: string, failed: bool, measured: bool, selected: bool }
+export struct Offer { title: string, price: string, unit: string, detail: string, enabled: bool, index: int, section: string }
+export struct OfferRow { first: Offer, second: Offer, third: Offer, count: int }
+export struct OfferSection { title: string, rows: [OfferRow] }
 export struct OrderRow { title: string, detail: string, index: int }
-component NativeText inherits Text { color: Palette.foreground; }
-component Card inherits Rectangle { background: Palette.background; border-width: 1px; border-color: Palette.border; border-radius: 16px; }
-component OfferCard inherits Card {
+export struct PresetRow { key: string, title: string, policy: int }
+component OfferCard inherits Panel {
     in property <Offer> offer;
+    in property <bool> busy;
     callback buy(int);
-    min-height: 260px;
-    VerticalLayout { padding: 22px; spacing: 16px;
-        NativeText { text: offer.title; font-size: 16px; font-weight: 600; wrap: word-wrap; }
-        NativeText { text: offer.price; font-size: 30px; font-weight: 700; }
-        NativeText { text: offer.detail; color: #646464; wrap: word-wrap; }
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; height: 286px;
+    VerticalLayout { alignment: stretch; padding: 20px; spacing: 15px;
+        Label { text: offer.title; font-weight: 600; wrap: word-wrap; }
+        VerticalLayout { alignment: start; spacing: 2px;
+            Label { text: offer.price; font-size: 32px; font-weight: 600; }
+            Muted { text: "CNY / " + offer.unit; }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        Muted { text: offer.detail; }
         Rectangle { vertical-stretch: 1; background: transparent; }
-        Button { text: offer.enabled ? "立即购买" : "暂不可购买"; enabled: offer.enabled; clicked => { root.buy(offer.index); } }
+        ActionButton { text: offer.enabled ? "立即购买" : "暂不可购买"; solid: true; horizontal-stretch: 1; enabled: offer.enabled && !root.busy; clicked => { root.buy(offer.index); } }
+    }
+}
+component RouteCard inherits Panel {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> delay;
+    in property <bool> failed;
+    in property <bool> measured;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-width: 0px; preferred-width: 0px; horizontal-stretch: 1; min-height: 86px; border-radius: 10px; border-color: selected || focus.has-focus ? Theme.ink : Theme.line;
+    background: touch.has-hover && enabled ? Theme.bg : Theme.paper;
+    forward-focus: focus;
+    accessible-role: button; accessible-label: title; accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) {root.clicked();} }
+    HorizontalLayout { padding: 16px; spacing: 15px;
+        Rectangle { width: 44px; height: 44px; border-radius: 10px; background: Theme.soft;
+            Image { source: @image-url("../assets/icons/arrow.svg"); width: 20px; height: 20px; x: 12px; y: 12px; colorize: Theme.ink; }
+        }
+        VerticalLayout { alignment: start; spacing: 3px; Label { text: root.title; font-weight: 600; wrap: word-wrap; } Muted { text: root.detail; } }
+        Rectangle {width:root.delay==""?0px:90px;background:transparent; Label { text: root.delay; color: root.failed ? #c93434 : root.measured ? #16834b : Theme.muted; font-size: 13px; font-weight: root.measured ? 600 : 400; vertical-alignment: center; horizontal-alignment:right; }}
+        Rectangle {width:17px;background:transparent; Image { source: root.selected ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/chevron.svg"); width: 17px; height: 17px; y:(parent.height - self.height)/2; colorize: Theme.ink; }}
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus();root.clicked(); } }
+    focus := FocusScope { width: 0px; enabled: root.enabled;
+        key-pressed(event) => { if (event.text == Key.Space || event.text == Key.Return) {root.clicked();return accept;}return reject; }
+    }
+}
+component LoginCard inherits Panel {
+    in property <bool> busy;
+    callback login();
+    VerticalLayout { alignment: start; padding: 23px; spacing: 14px;
+        Heading { text: "登录 Rooney’s Proxy"; }
+        Muted { text: "使用邮箱或用户名登录。登录后会自动同步你的套餐和节点。"; }
+        HorizontalLayout { ActionButton { text: "登录账号"; solid: true; enabled: !root.busy; clicked => {root.login();} } Rectangle {background: transparent; horizontal-stretch: 1;} }
+    }
+}
+component UsageCard inherits Panel {
+    in property <string> title;
+    in property <string> left;
+    in property <string> total;
+    in property <float> ratio;
+    min-height: 158px; min-width:0px; preferred-width:0px; horizontal-stretch:1;
+    VerticalLayout { alignment: start; padding: 23px; spacing: 14px;
+        HorizontalLayout { Label {text: root.title;font-weight: 600;} Muted {text: "剩余 / 总量";horizontal-alignment: right;} }
+        HorizontalLayout { spacing: 5px; alignment: start; Label {text: root.left;font-size: 32px;font-weight: 600;} Muted {text: "/ " + root.total + " GB";vertical-alignment: bottom;} }
+        Rectangle {height: 6px;border-radius: 8px;background: Theme.soft; Rectangle {width: parent.width * clamp(root.ratio,0,1);height: parent.height;border-radius: 8px;background: Theme.ink;} }
     }
 }
 export component AppWindow inherits Window {
     title: "Rooney's Proxy · " + root.app-version;
     in property <string> app-version;
     preferred-width: 1100px; preferred-height: 780px; min-width: 900px; min-height: 650px;
-    background: Palette.alternate-background; default-font-family: "Microsoft YaHei UI"; default-font-size: 14px;
+    background: Theme.bg; default-font-family: "Segoe UI"; default-font-size: 14px;
     in-out property <int> page: 0;
     in property <bool> busy: false;
     in property <bool> connected: false;
     in property <bool> signed-in: false;
     in property <string> message;
+    in property <bool> message-danger: false;
+    private property <string> dismissed-message;
+    changed message => { if (root.message != root.dismissed-message) { root.dismissed-message = ""; } if (root.message == "混合端口已保存。") {root.port-dialog = false;} }
     in property <string> account-text;
     in property <string> usage-text;
+    in property <string> expiry-text;
+    in property <string> ordinary-total: "0.00";
+    in property <string> ordinary-remaining: "0.00";
+    in property <string> home-total: "0.00";
+    in property <string> home-remaining: "0.00";
+    in property <bool> has-ordinary: false;
+    in property <bool> has-home: false;
     in property <float> ordinary-left: 0;
     in property <float> home-left: 0;
     in property <[NodeRow]> nodes;
-    in property <[OfferPair]> offers;
+    in property <[Offer]> catalog;
+    in property <[OfferSection]> sections;
+    out property <int> catalog-columns: root.width >= 1060px ? 3 : 2;
+    changed catalog-columns => {root.reflow();}
+    callback reflow();
     in property <[OrderRow]> orders;
+    in property <[PresetRow]> presets;
     in property <string> logs;
     in property <int> order-page: 0;
     in property <bool> more-orders: false;
     in-out property <bool> dark-mode: false;
-    changed dark-mode => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
+    init => { Theme.dark = root.dark-mode; Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
+    changed dark-mode => { Theme.dark = root.dark-mode; Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
     in property <[string]> rules;
     in property <string> port-text: "7897";
-    in-out property <int> selected-node: 0;
+    in property <string> selected-title: "选择节点";
+    in property <string> selected-detail: "暂无可用节点，请登录或刷新订阅";
+    in property <string> selected-delay: "";
+    in property <bool> selected-failed;
+    in property <bool> selected-measured;
     in-out property <bool> tun: false;
     in-out property <bool> global-mode: false;
     in-out property <bool> system-proxy: true;
@@ -52,8 +126,8 @@ export component AppWindow inherits Window {
     in-out property <bool> auto-subscription: true;
     in-out property <string> edit-port: "7897";
     in-out property <string> edit-rule;
-    in-out property <string> edit-preset: "github";
-    in-out property <string> preset-policy: "PROXY";
+    in-out property <string> rule-kind: "DOMAIN-SUFFIX";
+    in-out property <string> rule-policy: "PROXY";
     in-out property <int> quantity: 1;
     in-out property <string> coupon;
     in-out property <string> acknowledgment;
@@ -68,137 +142,204 @@ export component AppWindow inherits Window {
     in-out property <bool> confirm-payment: false;
     in-out property <bool> confirm-cancel: false;
     in-out property <string> payment-time;
+    in-out property <bool> shop-orders: false;
+    private property <bool> alipay: false;
+    in-out property <bool> port-dialog: false;
+    private property <bool> port-pending: false;
     callback action(string, string);
-    HorizontalLayout { spacing: 0;
-        Rectangle { width: 178px; background: Palette.background;
-            VerticalLayout { padding: 16px; spacing: 10px;
-                Image { source: @image-url("../assets/brand.svg"); height: 82px; image-fit: contain; colorize: Palette.foreground; }
-                for name[i] in ["连接", "节点", "商店", "我的", "规则", "设置", "日志"] : Button {
-                    text: name; height: 44px;
-                    clicked => { root.page = i; if (i == 2) { root.action("shop", ""); } if (i == 3) { root.action("account", ""); } }
+    HorizontalLayout { x: 0px; y: 0px; width: root.width; height: root.height; spacing: 0;
+        Rectangle { width: root.width <= 900px ? 163px : 192px; background: Theme.paper;
+            Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+            VerticalLayout { alignment: stretch; x:0px;y:0px;width:parent.width;height:parent.height; padding-top: 30px; padding-bottom: 24px; padding-left: 16px; padding-right: 16px; spacing: 0px;
+                Rectangle { height: 113px; background: transparent;
+                    Image { source: @image-url("../assets/brand.svg"); width: 135px; height: 51px; y:0px; x: (parent.width - self.width)/2; colorize: Theme.ink; }
+                    Label { y: 57px; width: parent.width; text: "PROXY"; font-size: 10px; font-weight: 600; letter-spacing: 6px; horizontal-alignment: center; }
                 }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                Button { text: root.dark-mode ? "浅色模式" : "深色模式"; enabled: !root.busy; clicked => { root.action("dark", root.dark-mode ? "false" : "true"); } }
-                NativeText { text: "Rust + Slint\n4.9.0 功能基线"; color: #767676; font-size: 12px; }
+                VerticalLayout { alignment: start; spacing: 8px;
+                    NavButton { text: "连接"; icon: @image-url("../assets/icons/power.svg"); active: root.page==0; clicked => {root.page=0;} }
+                    NavButton { text: "节点"; icon: @image-url("../assets/icons/nodes.svg"); active: root.page==1; clicked => {root.page=1;} }
+                    NavButton { text: "商店"; icon: @image-url("../assets/icons/shop.svg"); active: root.page==2; enabled: !root.busy; clicked => {root.page=2; if(root.signed-in){root.shop-orders=false;root.action("shop", "");}} }
+                    NavButton { text: "我的"; icon: @image-url("../assets/icons/account.svg"); active: root.page==3; clicked => {root.page=3;if(root.signed-in&&!root.busy){root.action("account", "");}} }
+                    NavButton { text: "规则"; icon: @image-url("../assets/icons/rules.svg"); active: root.page==4; clicked => {root.page=4;} }
+                    NavButton { text: "设置"; icon: @image-url("../assets/icons/settings.svg"); active: root.page==5; clicked => {root.page=5;} }
+                    NavButton { text: "日志"; icon: @image-url("../assets/icons/logs.svg"); active: root.page==6; clicked => {root.page=6;} }
+                }
+                Rectangle {vertical-stretch: 1;background: transparent;}
+                ActionButton { text: root.dark-mode?"浅色模式":"深色模式"; has-icon: true; icon: @image-url("../assets/icons/moon.svg"); enabled: !root.busy; clicked=>{root.action("dark",root.dark-mode?"false":"true");} }
+                Muted { text: "Windows x64 · v" + root.app-version; font-size: 11px; }
             }
         }
-        VerticalLayout { padding: 28px; spacing: 14px;
-            NativeText { text: ["连接", "节点", "商店", "我的", "规则", "设置", "日志"][root.page]; font-size: 27px; font-weight: 700; }
-            if root.message != "" : Card { min-height: 58px; background: #fff4e8; VerticalLayout { padding: 14px; NativeText { text: root.message; color: #161616; wrap: word-wrap; } if root.busy : Button { text: "取消等待"; clicked => { root.action("cancel", ""); } } } }
-            if root.page == 0 : ScrollView { VerticalLayout { spacing: 18px;
-                if !root.signed-in : Card { VerticalLayout { padding: 24px; spacing: 12px;
-                    NativeText { text: "登录 Rooney's Proxy"; font-size: 20px; font-weight: 600; }
-                    NativeText { text: "在系统浏览器完成登录，客户端自动接收授权。"; wrap: word-wrap; }
-                    Button { text: "浏览器登录"; enabled: !root.busy; clicked => { root.action("login", ""); } }
-                    Button { text: "取消等待"; clicked => { root.action("cancel", ""); } }
-                } }
-                Card { VerticalLayout { padding: 30px; spacing: 18px;
-                    HorizontalLayout {
-                        Button { text: "智能分流"; enabled: !root.busy; clicked => { root.action("mode", "rule"); } }
-                        Button { text: "全局代理"; enabled: !root.busy; clicked => { root.action("mode", "global"); } }
-                        CheckBox { text: "TUN 模式"; checked: root.tun; enabled: !root.busy; toggled => { root.action("tun", self.checked ? "true" : "false"); } }
+        Rectangle { horizontal-stretch: 1; background: Theme.bg;
+            content := VerticalLayout { alignment: stretch; x: max(0px,(parent.width - 1050px)/2); width: min(parent.width,1050px); height: parent.height;
+                padding-top: 32px; padding-bottom: 28px; padding-left: root.width<=900px?22px:parent.width*0.05; padding-right: root.width<=900px?22px:parent.width*0.05; spacing: 18px;
+                HorizontalLayout { height: 36px; Label {text:["连接","节点","商店","我的","规则","设置","日志"][root.page];font-size:26px;font-weight:700;} Tag {text:!root.signed-in?"未登录":root.connected?"运行中":"未连接";} }
+                if root.message!="" && root.message!=root.dismissed-message : Rectangle {
+                    min-height: root.message-danger ? 70px : 23px; vertical-stretch: 0;
+                    background: root.message-danger ? (root.dark-mode?#431c20:#fff1f0) : transparent;
+                    border-width: root.message-danger?1px:0px; border-color:#e5938d;border-radius:12px;
+                    if root.message-danger : Rectangle {width:5px;height:parent.height;background:#bd2820;border-radius:3px;}
+                    HorizontalLayout {padding-left:root.message-danger?18px:0px;padding-right:root.message-danger?10px:0px;padding-top:root.message-danger?12px:0px;padding-bottom:root.message-danger?12px:0px;spacing:10px;
+                        VerticalLayout { alignment: start;spacing:3px;
+                            if root.message-danger : Label {text:"请注意";font-size:17px;font-weight:600;color:root.dark-mode?#ffdeda:#921b16;}
+                            Label {text:root.message;wrap:word-wrap;font-size:root.message-danger?14px:13px;color:root.message-danger?(root.dark-mode?#ffdeda:#921b16):Theme.muted;}
+                        }
+                        if root.busy : ActionButton {text:"取消等待";outline:true;compact:true;clicked=>{root.action("cancel", "");}}
+                        if !root.busy : ActionButton {text:"×";width:40px;compact:true;clicked=>{root.dismissed-message=root.message;}}
                     }
-                    Rectangle { height: 185px; background: transparent;
-                        Rectangle { width: 118px; height: 118px; x: (parent.width - self.width) / 2; y: 30px; border-radius: 59px; background: root.connected ? #16834b : #c93434;
-                            NativeText { text: root.connected ? "断开" : "连接"; color: white; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
-                            TouchArea { enabled: !root.busy; clicked => { root.action("connect", ""); } }
+                }
+                if root.page==0 : ScrollView {vertical-stretch:1; VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                    if !root.signed-in : LoginCard {busy:root.busy;login=>{root.action("login", "");}}
+                    Panel { min-height:480px; preferred-height:480px; clip:true;
+                        Image {source:root.dark-mode?@image-url("../assets/dots-dark.svg"):@image-url("../assets/dots-light.svg");width:parent.width;height:parent.height;image-fit:cover;}
+                        VerticalLayout { alignment: start;padding:22px;spacing:0px;
+                            HorizontalLayout {alignment:center;spacing:8px;height:44px;
+                                Rectangle {background:Theme.soft;border-radius:12px;horizontal-stretch:0;
+                                    HorizontalLayout {padding:4px;spacing:0px;
+                                        ActionButton {text:"智能分流";compact:true;background:!root.global-mode?Theme.paper:transparent;enabled:!root.busy;clicked=>{root.action("mode","rule");}}
+                                        ActionButton {text:"全局代理";compact:true;background:root.global-mode?Theme.paper:transparent;enabled:!root.busy;clicked=>{root.action("mode","global");}}
+                                    }
+                                }
+                                Rectangle {background:Theme.soft;border-radius:12px;horizontal-stretch:0;
+                                    HorizontalLayout {padding-left:16px;padding-right:16px;spacing:7px; Rectangle {width:16px;background:transparent;TickBox {label:"TUN 模式";width:16px;height:16px;y:(parent.height - self.height)/2;checked:root.tun;enabled:!root.busy;toggled(value)=>{root.action("tun",value?"true":"false");}}} Label {text:"TUN 模式";font-size:13px;font-weight:600;vertical-alignment:center;}}
+                                }
+                            }
+                            Rectangle {height:230px;background:transparent;
+                                Rectangle {width:132px;height:132px;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;border-radius:66px;background:Theme.paper;border-width:1px;border-color:Theme.line;drop-shadow-blur:22px;drop-shadow-offset-y:10px;drop-shadow-color:#00000018;
+                                    Rectangle {x:9px;y:9px;width:112px;height:112px;border-radius:56px;background:root.connected?#16834b:#c93434;
+                                        Image {source:@image-url("../assets/icons/power.svg");width:46px;height:46px;x:33px;y:33px;colorize:#ffffff;}
+                                        forward-focus: power-focus;
+                                        power-focus := FocusScope {width:0px;enabled:!root.busy;key-pressed(event)=>{if(event.text==Key.Space||event.text==Key.Return){root.action(root.signed-in?"connect":"login", "");return accept;}return reject;}}
+                                        TouchArea {enabled:!root.busy;mouse-cursor:pointer;clicked=>{if(!root.signed-in){root.action("login", "");}else{root.action("connect", "");}}}
+                                        accessible-role:button;accessible-label:root.connected?"断开代理":"连接代理";accessible-enabled:!root.busy;
+                                        accessible-action-default=>{if(!root.busy){root.action(root.signed-in?"connect":"login", "");}}
+                                    }
+                                }
+                            }
+                            Heading {text:root.connected?"代理中":"未连接";horizontal-alignment:center;}
+                            HorizontalLayout {alignment:center;spacing:0px;height:36px;
+                                Muted {text:root.tun?"TUN · 虚拟网卡":"本地代理 · ";vertical-alignment:center;}
+                                if !root.tun : ActionButton {text:"127.0.0.1:"+root.port-text;compact:true;enabled:!root.connected&&!root.busy;clicked=>{root.edit-port=root.port-text;root.port-pending=false;root.port-dialog=true;}}
+                            }
+                            RouteCard {title:root.selected-title;detail:root.selected-detail;delay:root.selected-delay;failed:root.selected-failed;measured:root.selected-measured;enabled:!root.busy;clicked=>{root.page=1;}}
                         }
                     }
-                    NativeText { text: root.connected ? "代理中" : "未连接"; font-size: 23px; font-weight: 600; horizontal-alignment: center; }
-                    NativeText { text: "HTTP / SOCKS5 · 127.0.0.1:" + root.port-text; horizontal-alignment: center; color: #696969; }
-                    NativeText { text: root.global-mode ? "全局代理" : "智能分流"; horizontal-alignment: center; }
-                    Button { text: "选择节点"; clicked => { root.page = 1; } }
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:4px;Muted {text:"系统代理可接管浏览器等应用；TUN 虚拟网卡需要管理员权限。关闭窗口后继续在托盘运行。";} Muted {text:"已内置 Mihomo v1.19.36 和常用分流规则。";}}}
                 } }
-            } }
-            if root.page == 1 : VerticalLayout {
-                HorizontalLayout {
-                    Button { text: "刷新订阅"; enabled: !root.busy; clicked => { root.action("sync", ""); } }
-                    Button { text: "全部测速"; enabled: !root.busy; clicked => { root.action("test", "all"); } }
-                    Button { text: "停止测速"; clicked => { root.action("cancel", ""); } }
-                }
-                NativeText { text: "统一延迟 · 显示内核返回值 · 毫秒"; color: #686868; }
-                ScrollView { VerticalLayout { spacing: 10px;
-                    for node[i] in root.nodes : Card { min-height: 92px; border-color: node.selected ? #161616 : #dededb;
-                        HorizontalLayout { padding: 16px; spacing: 14px;
-                            VerticalLayout { NativeText { text: node.title; font-weight: 600; wrap: word-wrap; } NativeText { text: node.detail; color: #686868; } }
-                            NativeText { text: node.delay; color: node.failed ? #c93434 : #16834b; vertical-alignment: center; }
-                            Button { text: node.selected ? "已选择" : "选择"; enabled: !root.busy; clicked => { root.action("node", i); } }
-                            Button { text: "测速"; enabled: !root.busy; clicked => { root.action("test", i); } }
+                if root.page==1 : VerticalLayout {vertical-stretch:1; alignment: stretch;spacing:14px;
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:10px;
+                        HorizontalLayout {Heading {text:"可选节点 · "+root.nodes.length;} ActionButton {text:"刷新订阅";enabled:!root.busy;clicked=>{root.action("sync", "");}} ActionButton {text:"全部测速";solid:true;enabled:!root.busy;clicked=>{root.action("test","all");}}}
+                        Muted {text:"统一延迟 · 内核返回的 HTTPS 请求耗时（ms），超时显示 timeout。";}
+                    }}
+                    ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:10px;
+                        for node[index] in root.nodes : HorizontalLayout {spacing:8px;
+                            RouteCard {horizontal-stretch:1;title:node.title;detail:node.detail;delay:node.delay;failed:node.failed;measured:node.measured;selected:node.selected;enabled:!root.busy;clicked=>{root.action("node",index);}}
+                            ActionButton {text:"测速";enabled:!root.busy;clicked=>{root.action("test",index);}}
                         }
+                        if root.nodes.length==0 : Panel {VerticalLayout { alignment: start;padding:23px;Muted {text:root.signed-in?"暂无可用节点，请刷新订阅。":"登录后自动获取订阅，无需手动导入。";} ActionButton {text:root.signed-in?"刷新订阅":"登录账号";solid:true;enabled:!root.busy;clicked=>{root.action(root.signed-in?"sync":"login", "");}}}}
+                    }}
+                }
+                if root.page==2 : VerticalLayout {vertical-stretch:1; alignment: stretch;spacing:18px;
+                    if root.signed-in : HorizontalLayout {height:40px;spacing:8px;
+                        ActionButton {text:"套餐与流量";active:!root.shop-orders;outline:true;enabled:!root.busy;clicked=>{root.shop-orders=false;root.action("shop", "");}}
+                        ActionButton {text:"我的订单";active:root.shop-orders;outline:true;enabled:!root.busy;clicked=>{root.shop-orders=true;root.action("orders", "");}}
+                        ActionButton {text:"刷新";enabled:!root.busy;clicked=>{root.action(root.shop-orders?"orders":"shop", "");}}
+                        Rectangle {background:transparent;horizontal-stretch:1;}
                     }
-                } }
-            }
-            if root.page == 2 : VerticalLayout {
-                HorizontalLayout { Button { text: "套餐与流量"; enabled: !root.busy; clicked => { root.action("shop", ""); } } Button { text: "我的订单"; enabled: !root.busy; clicked => { root.action("orders", ""); } } }
-                if root.checkout-visible : Card { VerticalLayout { padding: 22px; spacing: 12px;
-                    NativeText { text: root.checkout-title; wrap: word-wrap; font-size: 19px; }
-                    HorizontalLayout { NativeText { text: "月数或 GB 数"; } SpinBox { value <=> root.quantity; minimum: 1; maximum: 10000; } }
-                    LineEdit { text <=> root.coupon; placeholder-text: "优惠码（选填）"; }
-                    NativeText { text: "家宽套餐请输入：我已了解情况，代理只提供稳定干净的IP"; wrap: word-wrap; }
-                    LineEdit { text <=> root.acknowledgment; placeholder-text: "家宽购买确认文字（普通套餐无需填写）"; }
-                    HorizontalLayout { Button { text: "返回"; clicked => { root.action("shop", ""); } } Button { text: "确认下单"; enabled: !root.busy; clicked => { root.action("purchase", ""); } } }
-                } }
-                if root.order-visible : ScrollView { VerticalLayout { spacing: 12px;
-                    NativeText { text: root.order-title; wrap: word-wrap; }
-                    if root.can-report : Card { VerticalLayout { padding: 16px; spacing: 10px;
-                        HorizontalLayout { Button { text: "微信付款"; clicked => { root.action("qr", "wechat"); } } Button { text: "支付宝支付"; clicked => { root.action("qr", "alipay"); } } }
-                        Image { source: root.payment-image; height: 280px; image-fit: contain; }
-                        LineEdit { text <=> root.payment-time; placeholder-text: "付款时间（香港时间）yyyy-MM-ddTHH:mm"; }
-                        CheckBox { text: "我确认已按订单金额付款"; checked <=> root.confirm-payment; }
-                        Button { text: "我已付款 / 补款"; enabled: !root.busy && root.confirm-payment; clicked => { root.action("report", ""); } }
-                    } }
-                    if root.can-cancel : HorizontalLayout { CheckBox { text: "确认取消此订单"; checked <=> root.confirm-cancel; } Button { text: "取消订单"; enabled: !root.busy && root.confirm-cancel; clicked => { root.action("cancel-order", ""); } } }
-                    Button { text: "复制订单号"; clicked => { root.action("copy-order", ""); } }
-                    Button { text: "刷新订单"; enabled: !root.busy; clicked => { root.action("detail", "current"); } }
-                } }
-                if !root.checkout-visible && !root.order-visible : HorizontalLayout {
-                    if root.order-page > 0 : Button { text: "上一页"; enabled: !root.busy; clicked => { root.action("orders-prev", ""); } }
-                    if root.more-orders : Button { text: "下一页"; enabled: !root.busy; clicked => { root.action("orders-next", ""); } }
+                    if !root.signed-in : LoginCard {busy:root.busy;login=>{root.action("login", "");}}
+                    if root.signed-in && root.checkout-visible : ScrollView {vertical-stretch:1;Panel {VerticalLayout { alignment: start;padding:28px;spacing:18px;
+                        Heading {text:"确认购买";}
+                        Label {text:root.checkout-title;wrap:word-wrap;}
+                        HorizontalLayout {Label {text:"月数或 GB 数";vertical-alignment:center;} SpinBox {value<=>root.quantity;minimum:1;maximum:10000;height:40px;} }
+                        Field {text<=>root.coupon;placeholder:"优惠码（选填）";enabled:!root.busy;}
+                        Muted {text:"家宽套餐请输入：我已了解情况，代理只提供稳定干净的IP";}
+                        Field {text<=>root.acknowledgment;placeholder:"家宽购买确认文字（普通套餐无需填写）";enabled:!root.busy;}
+                        HorizontalLayout {ActionButton {text:"取消";enabled:!root.busy;clicked=>{root.action("shop", "");}} Rectangle {background:transparent;horizontal-stretch:1;} ActionButton {text:"确认下单";solid:true;enabled:!root.busy;clicked=>{root.action("purchase", "");}}}
+                    }}}
+                    if root.signed-in && root.order-visible : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                        Panel {VerticalLayout { alignment: start;padding:23px;spacing:14px;Heading {text:"订单详情";} Label {text:root.order-title;wrap:word-wrap;} HorizontalLayout {ActionButton {text:"复制订单号";clicked=>{root.action("copy-order", "");}} ActionButton {text:"刷新订单";enabled:!root.busy;clicked=>{root.action("detail","current");}}}}}
+                        if root.can-report : Panel {VerticalLayout { alignment: start;padding:23px;spacing:18px;
+                            HorizontalLayout {spacing:8px;ActionButton {text:"微信付款";active:!root.alipay;outline:true;enabled:!root.busy;clicked=>{root.alipay=false;root.action("qr","wechat");}} ActionButton {text:"支付宝支付";active:root.alipay;outline:true;enabled:!root.busy;clicked=>{root.alipay=true;root.action("qr","alipay");}} Rectangle {horizontal-stretch:1;background:transparent;}}
+                            Muted {text:"请核对收款方和订单金额，付款后再点击「我已付款」。";}
+                            Image {source:root.payment-image;height:280px;image-fit:contain;}
+                            Field {text<=>root.payment-time;placeholder:"付款时间（香港时间）yyyy-MM-ddTHH:mm";enabled:!root.busy;}
+                            CheckLabel {text:"我确认已按订单金额付款";checked:root.confirm-payment;enabled:!root.busy;toggled(value)=>{root.confirm-payment=value;}}
+                            ActionButton {text:"我已付款 / 补款";solid:true;enabled:!root.busy&&root.confirm-payment;clicked=>{root.action("report", "");}}
+                        }}
+                        if root.can-cancel : Panel {HorizontalLayout {padding:23px;spacing:14px;CheckLabel {text:"确认取消此订单";checked:root.confirm-cancel;enabled:!root.busy;toggled(value)=>{root.confirm-cancel=value;}} ActionButton {text:"取消订单";outline:true;enabled:!root.busy&&root.confirm-cancel;clicked=>{root.action("cancel-order", "");}}}}
+                    }}
+                    if root.signed-in && !root.checkout-visible && !root.order-visible : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                        if !root.shop-orders : VerticalLayout { alignment: start;spacing:24px;
+                            for section in root.sections : VerticalLayout { alignment: start;spacing:14px;
+                                Heading {text:section.title;}
+                                for row in section.rows : HorizontalLayout {spacing:15px;
+                                    OfferCard {offer:row.first;busy:root.busy;buy(index)=>{root.action("checkout",index);}}
+                                    if root.catalog-columns>=2 && row.count>=2 : OfferCard {offer:row.second;busy:root.busy;buy(index)=>{root.action("checkout",index);}}
+                                    if root.catalog-columns>=2 && row.count<2 : Rectangle {background:transparent;horizontal-stretch:1;preferred-width:0px;min-width:0px;}
+                                    if root.catalog-columns==3 && row.count==3 : OfferCard {offer:row.third;busy:root.busy;buy(index)=>{root.action("checkout",index);}}
+                                    if root.catalog-columns==3 && row.count<3 : Rectangle {background:transparent;horizontal-stretch:1;}
+                                }
+                            }
+                            if root.catalog.length==0 : Muted {text:root.busy?"正在读取套餐…":"暂无可购买套餐，可点击刷新重新读取。";}
+                        }
+                        if root.shop-orders : VerticalLayout { alignment: start;spacing:14px;
+                            for order in root.orders : Panel {HorizontalLayout {padding:20px;spacing:16px;VerticalLayout { alignment: start;spacing:5px;Label {text:order.title;wrap:word-wrap;font-weight:600;} Muted {text:order.detail;}} ActionButton {text:"查看详情";outline:true;enabled:!root.busy;clicked=>{root.action("detail",order.index);}}}}
+                            if root.orders.length==0 : Muted {text:root.busy?"正在读取订单…":"暂无订单。";}
+                            HorizontalLayout {if root.order-page>0 : ActionButton {text:"上一页";outline:true;enabled:!root.busy;clicked=>{root.action("orders-prev", "");}} if root.more-orders : ActionButton {text:"下一页";outline:true;enabled:!root.busy;clicked=>{root.action("orders-next", "");}}}
+                        }
+                    }}
                 }
-                if !root.checkout-visible && !root.order-visible : ScrollView { VerticalLayout { spacing: 14px;
-                    for pair in root.offers : HorizontalLayout { spacing: 14px; OfferCard { offer: pair.left; buy(index) => { root.action("checkout", index); } } if pair.has-right : OfferCard { offer: pair.right; buy(index) => { root.action("checkout", index); } } if !pair.has-right : Rectangle { background: transparent; } }
-                    for order in root.orders : Card { min-height: 86px; HorizontalLayout { padding: 16px; VerticalLayout { NativeText { text: order.title; wrap: word-wrap; font-weight: 600; } NativeText { text: order.detail; wrap: word-wrap; } } Button { text: "查看"; enabled: !root.busy; clicked => { root.action("detail", order.index); } } } }
-                } }
+                if root.page==3 : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                    if !root.signed-in : LoginCard {busy:root.busy;login=>{root.action("login", "");}}
+                    if root.signed-in : VerticalLayout { alignment: start;spacing:18px;
+                        Panel {HorizontalLayout {padding:23px;spacing:18px;VerticalLayout { alignment: start;spacing:5px;Heading {text:root.account-text;} Muted {text:root.expiry-text;}} ActionButton {text:"退出登录";enabled:!root.busy;clicked=>{root.action("logout", "");}}}}
+                        HorizontalLayout {spacing:15px;
+                            if root.has-ordinary : UsageCard {title:"普通流量";left:root.ordinary-remaining;total:root.ordinary-total;ratio:root.ordinary-left;}
+                            if root.has-home : UsageCard {title:"家宽 IP";left:root.home-remaining;total:root.home-total;ratio:root.home-left;}
+                        }
+                        Panel {VerticalLayout { alignment: start;padding:23px;spacing:12px;Heading {text:"流量明细";} Muted {text:root.usage-text;} HorizontalLayout {ActionButton {text:"刷新资料";outline:true;enabled:!root.busy;clicked=>{root.action("sync", "");}} ActionButton {text:"我的订单";solid:true;enabled:!root.busy;clicked=>{root.page=2;root.shop-orders=true;root.action("orders", "");}}}}}
+                    }
+                }}
+                if root.page==4 : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:14px;
+                        Heading {text:"自定义分流";}
+                        Muted {text:"智能分流按从上到下的顺序匹配。新增规则排在最前，同类型同域名会替换旧策略。全局模式忽略规则。";}
+                        HorizontalLayout {spacing:8px;ComboBox {model:["DOMAIN-SUFFIX","DOMAIN","DOMAIN-KEYWORD"];current-value<=>root.rule-kind;enabled:!root.connected&&!root.busy;width:155px;height:40px;} Field {text<=>root.edit-rule;placeholder:"example.com";enabled:!root.connected&&!root.busy;} ComboBox {model:["PROXY","DIRECT","REJECT"];current-value<=>root.rule-policy;enabled:!root.connected&&!root.busy;width:105px;height:40px;} ActionButton {text:"添加";solid:true;enabled:!root.busy&&!root.connected;clicked=>{root.action("add-rule",root.rule-kind+","+root.edit-rule+","+root.rule-policy);}}}
+                        for rule[index] in root.rules : Rectangle {min-height:56px;Rectangle {height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;spacing:12px;Label {text:rule;wrap:word-wrap;} ActionButton {text:"删除";enabled:!root.busy&&!root.connected;clicked=>{root.action("remove-rule",index);}}}}
+                    }}
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:12px;Heading {text:"内置分流规则";} Muted {text:"按常用域名匹配，无需额外下载。默认局域网 IP 和 .cn 直连，其他走代理。";}
+                        for preset in root.presets : Rectangle {height:61px;Rectangle {height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;Label {text:preset.title;font-weight:600;vertical-alignment:center;} ComboBox {model:["跟随后续规则","直连","代理","拦截"];current-index:preset.policy;width:165px;height:38px;enabled:!root.busy&&!root.connected;selected(value)=>{root.action("preset",preset.key+","+(value=="直连"?"DIRECT":value=="代理"?"PROXY":value=="拦截"?"REJECT":"FOLLOW"));}}}}
+                    }}
+                }}
+                if root.page==5 : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:0px;Heading {text:"本地代理";}
+                        SettingRow {text:"系统代理";description:"连接后将浏览器等应用接入代理，断开时恢复原设置。";checked:root.system-proxy;enabled:!root.busy;toggled(value)=>{root.action("system-proxy",value?"true":"false");}}
+                        Rectangle {min-height:57px;HorizontalLayout {Label {text:"混合端口";font-weight:600;vertical-alignment:center;} Rectangle {background:transparent;horizontal-stretch:1;} ActionButton {text:root.port-text+"  ›";enabled:!root.connected&&!root.busy;clicked=>{root.edit-port=root.port-text;root.port-pending=false;root.port-dialog=true;}}}}
+                        Muted {text:"HTTP 和 SOCKS5 共用，断开后点击端口修改。";}
+                    }}
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:0px;Heading {text:"启动与更新";}
+                        SettingRow {text:"IPv6 双栈";description:"控制本机内核的 IPv6 解析与连接，不限制节点服务器的出口 IP。";checked:root.ipv6;enabled:!root.connected&&!root.busy;toggled(value)=>{root.action("ipv6",value?"true":"false");}}
+                        SettingRow {text:"开机自启";description:"登录 Windows 时启动";checked:root.startup;enabled:!root.busy;toggled(value)=>{root.action("startup",value?"true":"false");}}
+                        SettingRow {text:"静默启动";description:"启动后隐藏到托盘，双击图标打开";checked:root.silent;enabled:!root.busy;toggled(value)=>{root.action("silent",value?"true":"false");}}
+                        SettingRow {text:"自动检查更新";description:"每次启动检查一次，无需登录。登录后可下载安装包。";checked:root.auto-update;enabled:!root.busy;toggled(value)=>{root.action("updates",value?"true":"false");}}
+                        SettingRow {text:"自动更新节点";description:"启动时同步，运行期间每 24 小时刷新一次";checked:root.auto-subscription;enabled:!root.busy;toggled(value)=>{root.action("refresh",value?"true":"false");}}
+                    }}
+                    Panel {VerticalLayout { alignment: start;padding:23px;spacing:14px;HorizontalLayout {Label {text:"Rooney’s Proxy · "+root.app-version;font-weight:600;} ActionButton {text:"查看日志";clicked=>{root.page=6;}} ActionButton {text:"检查更新";solid:true;enabled:!root.busy;clicked=>{root.action("update", "");}}} ActionButton {text:"确认下载并运行更新";outline:true;enabled:!root.busy;clicked=>{root.action("install-update", "");}} Muted {text:"内置 Mihomo，GPL-3.0 许可证与对应源码随安装包提供。";} AboutSlint {} ActionButton {text:"退出并断开";enabled:!root.busy;clicked=>{root.action("quit", "");}}}}
+                }}
+                if root.page==6 : Panel {vertical-stretch:1;VerticalLayout { alignment: stretch;padding:23px;spacing:14px;Heading {text:"连接日志";} Muted {text:"日志不包含节点凭据或订阅链接。";} Rectangle {border-radius:10px;background:Theme.soft;ScrollView {vertical-stretch:1;x:18px;y:14px;width:parent.width - 36px;height:parent.height - 28px;Label {text:root.logs==""?"暂无连接日志。":root.logs;wrap:word-wrap;font-family:"Consolas";font-size:12px;}}}}}
             }
-            if root.page == 3 : ScrollView { VerticalLayout { spacing: 16px;
-                Card { VerticalLayout { padding: 22px; spacing: 12px;
-                    NativeText { text: root.account-text; wrap: word-wrap; font-size: 18px; }
-                    NativeText { text: root.usage-text; wrap: word-wrap; }
-                    NativeText { text: "普通月套餐剩余"; }
-                    Rectangle { height: 7px; background: #e7e7e4; border-radius: 4px; Rectangle { width: parent.width * root.ordinary-left; height: parent.height; background: #161616; border-radius: 4px; } }
-                    NativeText { text: "家宽月套餐剩余"; }
-                    Rectangle { height: 7px; background: #e7e7e4; border-radius: 4px; Rectangle { width: parent.width * root.home-left; height: parent.height; background: #161616; border-radius: 4px; } }
-                    HorizontalLayout { Button { text: "刷新资料"; enabled: !root.busy; clicked => { root.action("sync", ""); } } Button { text: "我的订单"; clicked => { root.page = 2; root.action("orders", ""); } } Button { text: "退出登录"; enabled: !root.busy; clicked => { root.action("logout", ""); } } }
-                } }
-            } }
-            if root.page == 4 : ScrollView { VerticalLayout { spacing: 12px;
-                NativeText { text: "自定义规则 · 智能分流按顺序匹配，全局模式忽略规则"; wrap: word-wrap; }
-                LineEdit { text <=> root.edit-rule; placeholder-text: "DOMAIN-SUFFIX,example.com,PROXY"; }
-                Button { text: "添加规则"; enabled: !root.busy && !root.connected; clicked => { root.action("add-rule", root.edit-rule); } }
-                for rule[index] in root.rules : Card { HorizontalLayout { padding: 12px; NativeText { text: rule; wrap: word-wrap; } Button { text: "删除"; enabled: !root.busy && !root.connected; clicked => { root.action("remove-rule", index); } } } }
-                NativeText { text: "内置常用域名规则"; font-size: 18px; }
-                HorizontalLayout {
-                    ComboBox { model: ["github", "google", "youtube", "ai", "netflix", "telegram", "ads"]; current-value <=> root.edit-preset; }
-                    ComboBox { model: ["PROXY", "DIRECT", "REJECT", "FOLLOW"]; current-value <=> root.preset-policy; }
-                    Button { text: "应用策略"; enabled: !root.busy && !root.connected; clicked => { root.action("preset", root.edit-preset + "," + root.preset-policy); } }
-                }
-            } }
-            if root.page == 5 : ScrollView { VerticalLayout { spacing: 14px;
-                NativeText { text: "本地代理"; font-size: 18px; font-weight: 600; }
-                CheckBox { text: "系统代理"; checked: root.system-proxy; enabled: !root.busy; toggled => { root.action("system-proxy", self.checked ? "true" : "false"); } }
-                CheckBox { text: "IPv6 双栈（不限制节点服务器的出口 IP）"; checked: root.ipv6; enabled: !root.connected && !root.busy; toggled => { root.action("ipv6", self.checked ? "true" : "false"); } }
-                HorizontalLayout { LineEdit { text <=> root.edit-port; placeholder-text: "混合端口，默认 7897"; } Button { text: "检测并保存端口"; enabled: !root.connected && !root.busy; clicked => { root.action("port", root.edit-port); } } Button { text: "恢复 7897"; enabled: !root.connected && !root.busy; clicked => { root.action("port", "7897"); } } }
-                CheckBox { text: "开机自启"; checked: root.startup; toggled => { root.action("startup", self.checked ? "true" : "false"); } }
-                CheckBox { text: "静默启动"; checked: root.silent; toggled => { root.action("silent", self.checked ? "true" : "false"); } }
-                CheckBox { text: "启动时检查更新"; checked: root.auto-update; toggled => { root.action("updates", self.checked ? "true" : "false"); } }
-                CheckBox { text: "启动及每 24 小时刷新订阅"; checked: root.auto-subscription; toggled => { root.action("refresh", self.checked ? "true" : "false"); } }
-                Button { text: "检查应用更新"; enabled: !root.busy; clicked => { root.action("update", ""); } }
-                Button { text: "确认下载并运行更新"; enabled: !root.busy; clicked => { root.action("install-update", ""); } }
-                NativeText { text: "Rooney's Proxy " + root.app-version + " · Rust + Slint\nMade with Slint\n内置 Mihomo，GPL-3.0 许可证与对应源码随安装包提供。"; wrap: word-wrap; color: #666; }
-                AboutSlint { }
-                Button { text: "退出并断开"; clicked => { root.action("quit", ""); } }
-            } }
-            if root.page == 6 : ScrollView { NativeText { text: root.logs; wrap: word-wrap; font-family: "Consolas"; font-size: 12px; } }
+        }
+    }
+    if root.port-dialog : Rectangle {background:#00000066;
+        TouchArea {}
+        Panel {width:400px;height:310px;x:(parent.width - self.width)/2;y:(parent.height - self.height)/2;
+            VerticalLayout { alignment: start;padding:28px;spacing:14px;
+                HorizontalLayout {Heading {text:"混合端口";} ActionButton {text:"×";width:40px;compact:true;clicked=>{root.port-dialog=false;}}}
+                Muted {text:"HTTP 和 SOCKS5 共用 · 127.0.0.1";}
+                Field {text<=>root.edit-port;enabled:!root.busy;accepted=>{if(!root.busy){root.port-pending=true;root.action("port",root.edit-port);}}}
+                HorizontalLayout {ActionButton {text:"恢复默认 7897";compact:true;enabled:!root.busy;clicked=>{root.edit-port="7897";root.port-pending=false;}} ActionButton {text:"检测占用";compact:true;enabled:!root.busy;clicked=>{root.port-pending=true;root.action("probe-port",root.edit-port);}}}
+                Muted {text:root.port-pending?root.message:"";color:root.message-danger?#c93434:Theme.muted;}
+                HorizontalLayout {ActionButton {text:"取消";enabled:!root.busy;clicked=>{root.port-dialog=false;}} Rectangle {background:transparent;horizontal-stretch:1;} ActionButton {text:"保存";solid:true;enabled:!root.busy;clicked=>{root.port-pending=true;root.action("port",root.edit-port);}}}
+            }
         }
     }
 }

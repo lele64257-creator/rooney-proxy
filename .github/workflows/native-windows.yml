@@ -39,6 +39,19 @@ jobs:
       - name: Build native installer with offline Mihomo
         shell: pwsh
         run: ./native/build.ps1
+      - name: Render native UI acceptance fixtures
+        shell: pwsh
+        run: |
+          Set-Location native
+          cargo run --locked -- --preview target/ui-preview/1100 1100 780
+          if ($LASTEXITCODE -ne 0) { throw 'Native UI rendering failed' }
+          cargo run --locked -- --preview target/ui-preview/900 900 650
+          if ($LASTEXITCODE -ne 0) { throw 'Compact native UI rendering failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RooneyProxyNative-UI-checks
+          path: native/target/ui-preview/**/*.png
+          if-no-files-found: error
       - name: Preserve compiled dependencies after failure
         if: failure() && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -51,5 +64,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RooneyProxyNative-Windows-test
-          path: dist/RooneyProxyNative-Setup-4.9.0-rust.1.exe
+          path: dist/RooneyProxyNative-Setup-4.9.0-rust.2.exe
           if-no-files-found: error

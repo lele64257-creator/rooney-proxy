@@ -1,0 +1,124 @@
+export global Theme {
+    in-out property <bool> dark: false;
+    out property <color> bg: dark ? #111111 : #fafaf9;
+    out property <color> paper: dark ? #1b1b1b : #ffffff;
+    out property <color> ink: dark ? #f6f6f4 : #161616;
+    out property <color> muted: dark ? #b4b4b4 : #686868;
+    out property <color> line: dark ? #363636 : #dededb;
+    out property <color> soft: dark ? #292929 : #efefed;
+}
+export component Label inherits Text { color: Theme.ink; font-size: 14px; vertical-stretch: 0; }
+export component Muted inherits Label { color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+export component Heading inherits Label { font-size: 18px; font-weight: 600; }
+export component Panel inherits Rectangle {
+    background: Theme.paper; border-width: 1px; border-color: Theme.line; border-radius: 18px; vertical-stretch: 0;
+}
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> solid: false;
+    in property <bool> outline: false;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    callback clicked();
+    min-width: layout.min-width; min-height: compact ? 34px : 40px;
+    horizontal-stretch: 0; vertical-stretch: 0;
+    border-radius: 10px;
+    background: solid || active ? Theme.ink : touch.has-hover && enabled ? Theme.soft : transparent;
+    border-width: outline || focus.has-focus ? 1px : 0px;
+    border-color: focus.has-focus ? Theme.ink : Theme.line;
+    opacity: enabled ? 1 : 0.45;
+    forward-focus: focus;
+    accessible-role: button; accessible-label: text; accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    layout := HorizontalLayout { padding-left: 16px; padding-right: 16px; padding-top: 9px; padding-bottom: 9px; spacing: 8px; alignment: center;
+        if root.has-icon : Image { source: root.icon; width: 16px; height: 16px; colorize: root.solid || root.active ? Theme.paper : Theme.ink; }
+        Label { text: root.text; font-size: 14px; font-weight: 600; color: root.solid || root.active ? Theme.paper : Theme.ink; horizontal-alignment: center; }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.clicked(); } }
+    focus := FocusScope { width: 0px; enabled: root.enabled;
+        key-pressed(event) => { if (event.text == Key.Space || event.text == Key.Return) { root.clicked(); return accept; } return reject; }
+    }
+}
+export component TickBox inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 20px; height: 20px; border-radius: 3px; border-width: 1px;
+    border-color: checked || focus.has-focus ? Theme.ink : Theme.line;
+    background: checked ? Theme.ink : Theme.paper; opacity: enabled ? 1 : 0.45;
+    forward-focus: focus;
+    accessible-role: checkbox; accessible-label: label; accessible-enabled: enabled; accessible-checked: checked;
+    accessible-action-default => { if (root.enabled) { root.toggled(!root.checked); } }
+    if checked : Image { source: @image-url("../assets/icons/check.svg"); width: parent.width - 4px; height: parent.height - 4px; x: 2px; y: 2px; colorize: Theme.paper; }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus();root.toggled(!root.checked); } }
+    focus := FocusScope { width: 0px; enabled: root.enabled;
+        key-pressed(event) => { if (event.text == Key.Space || event.text == Key.Return) { root.toggled(!root.checked); return accept; } return reject; }
+    }
+}
+export component CheckLabel inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    min-height: 28px; horizontal-stretch: 0; vertical-stretch: 0;
+    HorizontalLayout { spacing: 8px; Rectangle {width:20px;background:transparent; TickBox {label:root.text;y:(parent.height - self.height)/2; checked: root.checked; enabled: root.enabled; toggled(value) => { root.toggled(value); } }} Label { text: root.text; vertical-stretch: 1; vertical-alignment: center; wrap: word-wrap; } }
+}
+export component SettingRow inherits Rectangle {
+    in property <string> text;
+    in property <string> description;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    min-height: 78px; vertical-stretch: 0;
+    Rectangle { height: 1px; background: Theme.line; }
+    HorizontalLayout { padding-top: 16px; padding-bottom: 14px; spacing: 20px;
+        VerticalLayout { alignment: start; spacing: 3px; Label { text: root.text; font-weight: 600; } Muted { text: root.description; } }
+        Rectangle {width:20px;background:transparent; TickBox {label:root.text; y:(parent.height - self.height)/2; checked: root.checked; enabled: root.enabled; toggled(value) => { root.toggled(value); } }}
+    }
+}
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    callback accepted();
+    min-height: 40px; min-width: 120px; vertical-stretch: 0;
+    border-radius: 8px; border-width: 1px; border-color: editor.has-focus ? Theme.ink : Theme.line; background: Theme.paper;
+    forward-focus: editor;
+    if root.text == "" : Muted { x: 11px; width: parent.width - 22px; height: parent.height; text: root.placeholder; vertical-alignment: center; }
+    editor := TextInput { x: 11px; width: parent.width - 22px; height: parent.height; color: Theme.ink; text <=> root.text;
+        enabled: root.enabled; single-line: true; font-size: 14px; vertical-alignment: center;
+        selection-background-color: Theme.ink; selection-foreground-color: Theme.paper;
+        accepted => { root.accepted(); }
+    }
+}
+export component Tag inherits Rectangle {
+    in property <string> text;
+    border-width: 1px; border-color: Theme.line; border-radius: 30px;
+    width: label.preferred-width + 24px; height: 30px; horizontal-stretch: 0;
+    label := Label { text: root.text; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+}
+export component NavButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 46px; border-radius: 10px;
+    background: active ? Theme.ink : touch.has-hover && enabled ? Theme.soft : transparent;
+    opacity: enabled ? 1 : 0.45;
+    forward-focus: focus;
+    accessible-role: button; accessible-label: text; accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) {root.clicked();} }
+    HorizontalLayout { padding-left: 17px; padding-right: 17px; spacing: 15px;
+        Rectangle {width:20px;background:transparent; Image { source: root.icon; colorize: root.active ? Theme.paper : Theme.ink; width: 20px; height: 20px; y:(parent.height - self.height)/2; }}
+        Label { text: root.text; font-weight: 600; color: root.active ? Theme.paper : Theme.ink; vertical-stretch: 1; vertical-alignment: center; }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus();root.clicked(); } }
+    focus := FocusScope { width: 0px; enabled: root.enabled;
+        key-pressed(event) => { if (event.text == Key.Space || event.text == Key.Return) { root.clicked();return accept; } return reject; }
+    }
+}

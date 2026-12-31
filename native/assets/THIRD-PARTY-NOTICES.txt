@@ -1,5 +1,5 @@
 Rooney's Proxy Native: third-party notices
-Cargo.lock SHA256: 9a5c1425d6ca7dce56a38cf5a497a511e95c2dd282c141a5f58758b4f0f1bd8f
+Cargo.lock SHA256: d94c1f9df6b50f104edb2312b6b694e52049698fa0c9f9f8cc30e61bbd0d600d
 
 Slint is used under its Royalty-free license 2.0. See Slint-LICENSE.md and the in-app AboutSlint attribution.
 Mihomo license and corresponding source are provided separately.
