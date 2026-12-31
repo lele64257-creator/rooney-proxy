@@ -8,6 +8,8 @@ try { $lockHash=([System.BitConverter]::ToString($hasher.ComputeHash([System.Tex
 finally { $hasher.Dispose() }
 if (!(Select-String -Path assets/THIRD-PARTY-NOTICES.txt -SimpleMatch "Cargo.lock SHA256: $lockHash")) { throw 'Regenerate third-party notices for this Cargo.lock first' }
 Copy-Item assets/Rooney.ico,assets/Slint-LICENSE.md,assets/THIRD-PARTY-NOTICES.txt "$package/"
+if ((Get-FileHash assets/fonts/NotoSansSC.ttf).Hash.ToLower() -ne 'a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da') { throw 'Bundled Chinese font checksum mismatch' }
+Copy-Item assets/fonts/OFL.txt "$package/NotoSansSC-OFL.txt"
 function Verified($url,$name,$sha) {
   $path=Join-Path $package $name
   if (!(Test-Path $path) -or (Get-FileHash $path).Hash.ToLower() -ne $sha) { Invoke-WebRequest $url -OutFile $path }
