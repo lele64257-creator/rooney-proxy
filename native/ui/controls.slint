@@ -74,7 +74,7 @@ export component SettingRow inherits Rectangle {
     in property <bool> enabled: true;
     callback toggled(bool);
     min-height: 78px; vertical-stretch: 0;
-    Rectangle { height: 1px; background: Theme.line; }
+    Rectangle { x: 0px; y: 0px; height: 1px; background: Theme.line; }
     HorizontalLayout { padding-top: 16px; padding-bottom: 14px; spacing: 20px;
         VerticalLayout { alignment: start; spacing: 3px; Label { text: root.text; font-weight: 600; } Muted { text: root.description; } }
         Rectangle {width:20px;background:transparent; TickBox {label:root.text; y:(parent.height - self.height)/2; checked: root.checked; enabled: root.enabled; toggled(value) => { root.toggled(value); } }}

@@ -68,7 +68,7 @@ component UsageCard inherits Panel {
     VerticalLayout { alignment: start; padding: 23px; spacing: 14px;
         HorizontalLayout { Label {text: root.title;font-weight: 600;} Muted {text: "剩余 / 总量";horizontal-alignment: right;} }
         HorizontalLayout { spacing: 5px; alignment: start; Label {text: root.left;font-size: 32px;font-weight: 600;} Muted {text: "/ " + root.total + " GB";vertical-alignment: bottom;} }
-        Rectangle {height: 6px;border-radius: 8px;background: Theme.soft; Rectangle {width: parent.width * clamp(root.ratio,0,1);height: parent.height;border-radius: 8px;background: Theme.ink;} }
+        Rectangle {height: 6px;border-radius: 8px;background: Theme.soft; Rectangle {x:0px;y:0px;width: parent.width * clamp(root.ratio,0,1);height: parent.height;border-radius: 8px;background: Theme.ink;} }
     }
 }
 export component AppWindow inherits Window {
@@ -304,10 +304,10 @@ export component AppWindow inherits Window {
                         Heading {text:"自定义分流";}
                         Muted {text:"智能分流按从上到下的顺序匹配。新增规则排在最前，同类型同域名会替换旧策略。全局模式忽略规则。";}
                         HorizontalLayout {spacing:8px;ComboBox {model:["DOMAIN-SUFFIX","DOMAIN","DOMAIN-KEYWORD"];current-value<=>root.rule-kind;enabled:!root.connected&&!root.busy;width:155px;height:40px;} Field {text<=>root.edit-rule;placeholder:"example.com";enabled:!root.connected&&!root.busy;} ComboBox {model:["PROXY","DIRECT","REJECT"];current-value<=>root.rule-policy;enabled:!root.connected&&!root.busy;width:105px;height:40px;} ActionButton {text:"添加";solid:true;enabled:!root.busy&&!root.connected;clicked=>{root.action("add-rule",root.rule-kind+","+root.edit-rule+","+root.rule-policy);}}}
-                        for rule[index] in root.rules : Rectangle {min-height:56px;Rectangle {height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;spacing:12px;Label {text:rule;wrap:word-wrap;} ActionButton {text:"删除";enabled:!root.busy&&!root.connected;clicked=>{root.action("remove-rule",index);}}}}
+                        for rule[index] in root.rules : Rectangle {min-height:56px;Rectangle {x:0px;y:0px;height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;spacing:12px;Label {text:rule;wrap:word-wrap;} ActionButton {text:"删除";enabled:!root.busy&&!root.connected;clicked=>{root.action("remove-rule",index);}}}}
                     }}
                     Panel {VerticalLayout { alignment: start;padding:23px;spacing:12px;Heading {text:"内置分流规则";} Muted {text:"按常用域名匹配，无需额外下载。默认局域网 IP 和 .cn 直连，其他走代理。";}
-                        for preset in root.presets : Rectangle {height:61px;Rectangle {height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;Label {text:preset.title;font-weight:600;vertical-alignment:center;} ComboBox {model:["跟随后续规则","直连","代理","拦截"];current-index:preset.policy;width:165px;height:38px;enabled:!root.busy&&!root.connected;selected(value)=>{root.action("preset",preset.key+","+(value=="直连"?"DIRECT":value=="代理"?"PROXY":value=="拦截"?"REJECT":"FOLLOW"));}}}}
+                        for preset in root.presets : Rectangle {height:61px;Rectangle {x:0px;y:0px;height:1px;background:Theme.line;} HorizontalLayout {padding-top:10px;Label {text:preset.title;font-weight:600;vertical-alignment:center;} ComboBox {model:["跟随后续规则","直连","代理","拦截"];current-index:preset.policy;width:165px;height:38px;enabled:!root.busy&&!root.connected;selected(value)=>{root.action("preset",preset.key+","+(value=="直连"?"DIRECT":value=="代理"?"PROXY":value=="拦截"?"REJECT":"FOLLOW"));}}}}
                     }}
                 }}
                 if root.page==5 : ScrollView {vertical-stretch:1;VerticalLayout { alignment: start;padding-right:12px;spacing:18px;
